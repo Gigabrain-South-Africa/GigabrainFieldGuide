@@ -64,6 +64,8 @@ do_step() {  # do_step FILE run|check
 }
 
 require_root "$@"
+# 'sudo gigafrost' from any folder (created by any run, not only step 0).
+[[ -e /usr/local/bin/gigafrost ]] || ln -sfn "$GF_ROOT/gigafrost" /usr/local/bin/gigafrost 2>/dev/null || true
 load_conf
 cmd=${1:-guided}; shift || true
 case $cmd in
