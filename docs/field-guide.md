@@ -1,0 +1,386 @@
+# Giga Frost Field Guide · Private AI endpoint on two L40S GPUs
+
+**Version:** MVP draft, 2026-12-09. Steps marked *(being finished)* are still in testing.
+
+This guide takes a brand-new Ubuntu GPU server to a private, secured AI endpoint:
+
+- an AI model (**Qwen3.8-27B** or **Qwen4-35B-A3B**) on an inference engine (**vLLM** or **SGLang**), split across two GPUs;
+- the **Giga Frost gateway** in front of it: API keys, per-key limits, no prompt logging, admin console;
+- access only over a **VPN**, plus an optional **public HTTPS address** with your own certificate.
+
+You do not need to be a Linux expert. You run one tool, `sudo ./gigafrost`. It walks you through the steps, asks a few questions, and after each step shows a list of checks marked **PASS** or **FAIL**.
+
+---
+
+## 1. Before you start
+
+### What you need
+
+| Item | Detail |
+|---|---|
+| **GPU server** | **At least two NVIDIA L40S GPUs (48 GB each)** in one server. With fewer, the first step stops and tells you why. |
+| **Operating system** | A fresh **Ubuntu 26.04 LTS** (24.04 or newer works). |
+| **Addresses** | The server's **private address** (e.g. `10.0.0.182`) and its **public "floating" IP** (e.g. `209.61.41.169`), both shown in your cloud console. |
+| **Login** | A user name and SSH key file (e.g. `mykey.pem`). |
+| **Firewall / security group** | Allow inbound **UDP 51820** (VPN). For the optional public address, also **TCP 443**. |
+| **Disk** | About 100 GB free for both models (27B ~29 GB, Qwen4 ~57 GB) plus ~60 GB for engine images. |
+| **Time** | About 90 minutes, mostly downloads. |
+| **Public address (optional)** | A web address you control (e.g. `api.yourcompany.com`), its DNS, and a certificate + private key for it. |
+
+### Words used in this guide
+
+| Word | Meaning |
+|---|---|
+| **Terminal** | Where you type commands. Windows: **Terminal** or **PowerShell**. Mac: **Terminal**. |
+| **SSH** | How you log in to the server from your terminal. |
+| **Floating IP** | The server's public internet address. Not the `10.x.x.x` one. |
+| **VPN** | A private, encrypted connection between your computer and the server. All admin work uses it. |
+| **WireGuard** | The free VPN app this guide uses (Windows, Mac, Linux, iPhone, Android). |
+| **Engine** | The program that runs the AI model on the GPUs (vLLM or SGLang). |
+| **Gateway** | Giga Frost: the front door to the engine. It checks API keys and applies limits. |
+| **API key** | A secret string an app sends with each request to prove it may use the AI. |
+| **Grey / orange cloud** | Cloudflare DNS setting: grey = "DNS only", orange = "Proxied" through Cloudflare. |
+
+---
+
+## 2. Log in and get the setup tool
+
+**Log in** from your laptop's terminal (use your key, user and address):
+
+```
+ssh -i mykey.pem ubuntu@209.61.41.169
+```
+
+- From your own laptop, use the **floating IP**. From another server in the same cloud network, use the **private address**.
+- The first time, answer `yes` to `Are you sure you want to continue connecting?`.
+- Windows: `ssh` and `scp` are built in (no PuTTY needed). Run them in the folder that holds your key file.
+
+**Get the tool**, in one of two ways your Gigabrain contact gives you:
+
+- **GitHub:** `git clone https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide.git` (log in with your GitHub user name and a personal access token as the password).
+- **Zip file:** from your laptop `scp -i mykey.pem GigabrainFieldGuide.zip ubuntu@<server>:`, then on the server `sudo apt-get install -y unzip && unzip GigabrainFieldGuide.zip`.
+
+Then:
+
+```
+cd GigabrainFieldGuide
+sudo ./gigafrost
+```
+
+---
+
+## 3. How the setup tool works
+
+`sudo ./gigafrost` is the only command you must remember. Each time you run it, it shows which steps are done, explains the next one, and asks **"Start this step now?"** (press Enter for yes).
+
+- **Questions.** A suggested answer is shown as `[press Enter for: ...]`. If there is none, type the answer. If you type something not allowed, the tool says what is allowed and asks again (up to 3 times).
+- **Results.** Every step ends with PASS/FAIL checks and **"Step ... is done"** or **"Step ... is NOT done"**. Each FAIL line says what is wrong. Fix it and run `sudo ./gigafrost` again.
+- **Safe to repeat.** Finished work is not redone. A lost connection mid-step is fine: log in again and run it again.
+- **Changing an answer.** Answers are remembered. To change one, run the step by name, e.g. `sudo ./gigafrost setup https`; it asks again with your old answer as the suggestion.
+- **Reboots.** Some steps need a restart. The tool asks first. Afterwards wait a minute, log in, `cd GigabrainFieldGuide`, run `sudo ./gigafrost`.
+- **Logs.** Every run writes a log in `/var/log/gigafrost/`.
+
+| Command | What it does |
+|---|---|
+| `sudo ./gigafrost` | Guided mode: do the next step |
+| `sudo ./gigafrost progress` | Which steps are done |
+| `sudo ./gigafrost continue --all` | Run all remaining steps one after another |
+| `sudo ./gigafrost setup <step>` | Run (or redo) one step, asking every question again |
+| `sudo ./gigafrost verify <step>` / `verify all` | Re-run only the checks; changes nothing |
+| `sudo ./gigafrost steps` | List every step with what it does |
+| `sudo ./gigafrost vpn add/share/list/remove <name>` | Manage who has VPN access |
+
+---
+
+## 4. The steps
+
+| # | Step (script) | What it does | Time | You need to answer |
+|---|---|---|---|---|
+| 0 | `preflight` (`stages/00-preflight.sh`) | Checks the server, installs updates | ~10 min, may reboot | host name, models folder |
+| 1 | `vpn` (`stages/01-vpn.sh`) | Admin VPN + firewall (always required) | ~5 min | VPN type, floating IP, your VPN name, backup SSH network |
+| 2 | `driver` (`stages/02-driver.sh`) | NVIDIA driver | ~5 min + reboot | nothing |
+| 3 | `docker` (`stages/03-docker.sh`) | Docker with GPU support | ~3 min | nothing |
+| 4 | `gpu-link` (`stages/04-gpu-link.sh`) | Picks the GPU pair, tests the link | ~3 min (+10 min first image download) | which two cards |
+| 5 | `models` (`stages/05-models.sh`) | Downloads the models | 15 to 40 min | which models, optional HF token |
+| 6 | `engine` (`stages/06-engine.sh`) | Starts vLLM or SGLang with a model | 3 to 15 min | engine, model |
+| 7 | `gateway` (`stages/07-gateway.sh`) | Giga Frost gateway: keys, limits, console | ~3 min | admin user, admin password |
+| 8 | `https` (`stages/08-https.sh`) | *Optional:* public HTTPS address | ~10 min | yes/no, web address, certificate files |
+| 9 | `selftest` (`stages/09-selftest.sh`) | Full end-to-end self-test *(being finished)* | ~5 min | nothing |
+| 10 | `benchmark` (`stages/10-benchmark.sh`) | *Optional:* speed test *(being finished)* | ~30 min | nothing |
+
+The step list in the tool always matches this table: `sudo ./gigafrost steps`.
+
+---
+
+### Step 0 · `preflight` · Check the server
+
+**What it does.** Confirms there are at least two L40S GPUs with 48 GB each, enough memory, disk and internet access. Then installs all Ubuntu updates and the build tools the driver needs.
+
+**Questions**
+
+| Question | What to answer |
+|---|---|
+| Host name for this server | Press Enter to keep it, or a short name like `ai-server-1` |
+| Where should model weights live | Press Enter (`/opt/models`) |
+
+**What you see.** Package updates scroll by. If a new Linux kernel was installed, the tool asks to restart: answer `y`, then continue after the reboot.
+
+**Done when** all checks pass (GPUs found, disk, memory, internet, updates applied).
+
+**If it fails.** `Only 1 NVIDIA GPU found` means the server type is too small: choose one with two L40S. Disk or internet failures say what to free up or open.
+
+---
+
+### Step 1 · `vpn` · Admin VPN (always required)
+
+**What it does.** Sets up a WireGuard VPN on the server (or uses your company VPN). Then turns on the firewall so SSH is allowed only over the VPN and from one private network you choose. The firewall only goes on after your VPN is proven to work, and never if it would cut off your current connection.
+
+**Before you start.** Install the WireGuard app on your laptop or phone (wireguard.com/install). Make sure UDP 51820 is allowed in your cloud security group.
+
+**Questions**
+
+| Question | What to answer |
+|---|---|
+| Type 1 or 2 | Press Enter (1 = set up WireGuard here). Choose 2 only if you already have a company VPN that reaches this server; you then give its range, e.g. `10.8.0.0/24` |
+| Public (floating) IP address | The floating IP from the cloud console, e.g. `209.61.41.169` (not `10.x.x.x`) |
+| A short name for YOUR VPN access | e.g. `thandi-laptop` (lower-case, digits, dashes) |
+| Is the VPN switched on? | Load the VPN file (below), switch it on in the app, then answer `y`. The tool waits up to 60 s for it to connect |
+| Also allow SSH from this private network | Press Enter (keeps your current way in as a backup). `none` = VPN-only SSH |
+
+**Loading your VPN file.** The tool shows the file and four ways to load it:
+
+- **Laptop, copy and paste (easiest):** run the `sudo cat ...` command it shows, copy the text that starts with `[Interface]`, then in WireGuard **Add empty tunnel**, replace the text with yours, **Save**, **Activate**.
+- **Laptop, file:** copy the file with `scp` as shown, then **Import tunnel(s) from file**.
+- **Phone:** **+**, **Scan from QR code**.
+- **Link:** `sudo ./gigafrost vpn share <name>` (after step 8 only).
+
+**Done when** the firewall is on, SSH is open only to the VPN and your chosen network, WireGuard runs and starts at boot, and your connection is still allowed. From now on you can log in with `ssh -i mykey.pem ubuntu@10.66.0.1` over the VPN.
+
+**Add people later:** `sudo ./gigafrost vpn add sipho-phone`, `vpn share sipho-phone` (one-time link, 24 h), `vpn list`, `vpn remove sipho-phone`.
+
+**If it fails.** "No connection yet": check that the app says Active and that UDP 51820 is open in the security group. "Firewall not enabled yet": you are logged in from an address the firewall would block. Switch the VPN on, log in over `10.66.0.1`, run `sudo ./gigafrost setup vpn` again.
+
+---
+
+### Step 2 · `driver` · NVIDIA driver
+
+**What it does.** Installs the newest NVIDIA data-centre driver (the `-server-open` branch), switches on persistence mode, and holds the driver packages so an automatic update cannot break them. Then restarts the server.
+
+**Questions.** None. Answer `y` to the restart.
+
+**Done when** `nvidia-smi` shows at least two cards with 48 GB each, persistence is on, and the packages are held.
+
+**If it fails.** Run `sudo ./gigafrost setup driver` again after the reboot. A FAIL on "driver loaded" right after install means the restart has not happened yet.
+
+---
+
+### Step 3 · `docker` · Docker with GPU support
+
+**What it does.** Installs Docker and the NVIDIA Container Toolkit, with log rotation so logs cannot fill the disk. Docker is restarted only if its settings change.
+
+**Questions.** None.
+
+**Done when** a test container sees all GPUs.
+
+---
+
+### Step 4 · `gpu-link` · GPU pair and link test
+
+**What it does.** Asks which two GPU cards will run the model, downloads the engine image the first time, then has the two cards add up a 256 MB block together ten times. That proves they can work as a pair, and measures how fast.
+
+**Questions**
+
+| Question | What to answer |
+|---|---|
+| Which two GPU cards should serve the model | Press Enter for `0,1` (the tool lists your cards first) |
+
+**What you see.** A card list, then a one-line result such as `bus bandwidth 17.0 GB/s, result correct`. "Cards cannot read each other's memory directly" is normal on cloud servers and not an error.
+
+**Done when** both cards are visible inside a container, the result is correct, and the speed is above the minimum.
+
+---
+
+### Step 5 · `models` · Download the models
+
+**What it does.** Downloads the newest published version of the models you choose from Hugging Face, as a background service: closing the window or losing the connection does not stop it. Running the step again picks up where it left off. Afterwards every file is checked for presence and size.
+
+**Questions**
+
+| Question | What to answer |
+|---|---|
+| Which models should be downloaded | `both` (recommended), or `27b` / `qwen4` |
+| Hugging Face token | Press Enter to skip (both models are public). What you type is hidden |
+
+**What you see.** The size to download, free disk space, then a progress line. "Already downloaded, complete and up to date" if they are there.
+
+**Done when** each chosen model has its config, tokenizer and every weight file at the right size.
+
+---
+
+### Step 6 · `engine` · Start the AI engine
+
+**What it does.** Starts the engine with your model, split across your two cards (tensor parallel 2). The engine runs in a container on a **private Docker network with no internet and no open ports**; only the gateway can reach it. It restarts by itself after a reboot. The settings are saved in `/etc/gigafrost/engine.env`.
+
+**Questions**
+
+| Question | What to answer |
+|---|---|
+| Which engine | `vllm` (default) or `sglang` |
+| Which model | `27b` (Qwen3.8-27B) or `qwen4` (Qwen4-35B-A3B) |
+| Check for a newer image now? | Press Enter |
+
+A combination that the current engine release cannot run is refused with the reason.
+
+**What you see.** "Waiting for the engine to load the model onto the GPUs", then "Ready after N min". The first start is the slowest (up to ~15 min).
+
+**Done when** the engine is healthy, lists the model name (`qwen3.8-27b` or `qwen4-35b-a3b`), answers a chat question, streams, and handles a tool call. A check also confirms it has no port open on the server.
+
+**If it fails.** The tool shows the last engine log lines in plain words. "Ran out of GPU memory" means something else is using the cards (`nvidia-smi`) or the memory setting must be lowered in `/etc/gigafrost/engine.env`; then `sudo ./gigafrost setup engine`.
+
+---
+
+### Step 7 · `gateway` · Giga Frost gateway
+
+**What it does.** Starts the Giga Frost gateway in front of the engine:
+
+- every API request needs a key;
+- each key has its own model list and rate limit;
+- prompts and answers are never logged;
+- the admin console requires a login and is reachable only from the server itself, so you use it through an SSH tunnel.
+
+The container is hardened: it runs as a normal user, with a read-only file system, all extra privileges removed, memory limits, and the image pinned to the version installed.
+
+**Questions**
+
+| Question | What to answer |
+|---|---|
+| Admin user name for the gateway console | Press Enter for `admin`, or your own |
+| Admin password (typed twice, hidden) | At least 16 characters, with upper- and lower-case letters, a number and a special character (e.g. `!` or `-`); no spaces, and not containing "admin", "gigafrost", "bifrost", "password" or the server name. Store it in your password manager |
+| Change the admin password? | Only asked on `setup gateway` re-runs. `y` to set a new one |
+
+**Open the admin console** (over the VPN), from your laptop:
+
+```
+ssh -i mykey.pem -L 8080:127.0.0.1:8080 ubuntu@10.66.0.1
+```
+
+Then open http://localhost:8080 in your browser and log in. Create an API key for each app or person under **Virtual Keys**, choose the models it may use and its limits. Keys made in the console can be lost when the gateway restarts. Keep a copy, and re-check them after every `setup gateway`.
+
+**Done when** all gateway checks pass. Among them: no key gives 401, a wrong key gives 401, an over-limit key gets 429, oversized requests get 413, prompts are not in the logs, and the self-test key gets an answer from the engine.
+
+**Note.** This MVP installs the standard Bifrost gateway image. The tool prints which image it installed. The Giga Frost-styled console image follows.
+
+---
+
+### Step 8 · `https` · Public HTTPS address (optional)
+
+**What it does.** Publishes the API at your own address (e.g. `https://api.yourcompany.com`) with **your own certificate**. Skip it, and the API stays reachable over the VPN only. Only `/v1/...` API paths are let through; everything else returns 404. Requests without a key are refused at the door. If Cloudflare proxies your address (orange cloud), port 443 is opened to Cloudflare's addresses only.
+
+**Before you start**
+
+1. **DNS:** an **A record** for your address pointing to the floating IP.
+2. **Certificate + key** for that address, as two files (`fullchain.pem`, `privkey.pem`), key without a password.
+   - **Cloudflare Origin certificate** (free, Cloudflare dashboard → SSL/TLS → Origin Server): needs the **orange** cloud.
+   - **Public certificate** (from a certificate provider): works with grey or orange.
+3. **Copy only those two files** to the server, from your laptop over the VPN:
+   `scp -i mykey.pem fullchain.pem privkey.pem ubuntu@10.66.0.1:/tmp/`
+
+**Questions**
+
+| Question | What to answer |
+|---|---|
+| Set up a public HTTPS address now? | `yes` (or `no` to skip) |
+| Your API web address | e.g. `https://api.yourcompany.com` |
+| Certificate / private key path | Press Enter for `/tmp/fullchain.pem` and `/tmp/privkey.pem` |
+
+**Before changing anything** the tool checks that:
+
+- the certificate and key belong together, cover your address and have at least 30 days left;
+- your address points to this server or to Cloudflare;
+- **the grey/orange setting suits the certificate type**;
+- port 443 is reachable.
+
+Any problem stops the step with nothing changed and a message saying what to fix.
+
+**Done when** the address answers over HTTPS with a trusted certificate. The checks also confirm that unknown paths give 404, port 80 is closed, old TLS 1.1 is refused, calls without a key get 401 and, if orange, 443 accepts only Cloudflare. Then delete the `/tmp` copies with the `sudo rm` command the tool prints.
+
+**Limit to know.** Through Cloudflare (orange), a single non-streaming answer that takes longer than 100 seconds is cut off (error 524). Apps should use streaming for long answers.
+
+---
+
+### Step 9 · `selftest` · End-to-end self-test *(being finished)*
+
+**What it does.** Tests the engine and, once the gateway is up, the whole path with the self-test key:
+
+- chat, streaming, tool calls and JSON output;
+- a long prompt;
+- 8 requests at once;
+- restart survival.
+
+Prints a results table. Run it any time with `sudo ./gigafrost verify selftest`.
+
+### Step 10 · `benchmark` · Speed test *(optional, being finished)*
+
+**What it does.** Measures answers per second and response times at 1, 8 and 32 users at once. On a four-GPU server it also compares one engine on two cards with two engines on four cards. Results are saved in `/var/log/gigafrost/benchmark-*.md`. The normal setup is restored afterwards.
+
+---
+
+## 5. Using your API
+
+The API speaks the OpenAI format. Use the gateway address:
+
+- **over the VPN:** through an SSH tunnel, as for the console (`http://localhost:8080/v1`), or from the server itself (`http://127.0.0.1:8080/v1`);
+- **publicly (step 8):** `https://api.yourcompany.com/v1`.
+
+```
+curl https://api.yourcompany.com/v1/chat/completions \
+  -H "Authorization: Bearer <your API key>" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"qwen3.8-27b","messages":[{"role":"user","content":"Hello"}],"max_tokens":2000}'
+```
+
+- **Model names:** `qwen3.8-27b` or `qwen4-35b-a3b`, whichever the engine step started.
+- **Thinking models:** both models reason before answering. Give `max_tokens` of at least 2000, or the reply can come back empty.
+- **Key headers accepted:** `Authorization: Bearer`, `x-api-key`, `x-bf-vk`, `x-goog-api-key`, `api-key`.
+
+---
+
+## 6. If something goes wrong
+
+| You see | Do this |
+|---|---|
+| `Run with sudo` | `sudo ./gigafrost` |
+| `No such file or directory` / `command not found` | `cd ~/GigabrainFieldGuide` first |
+| You typed a wrong answer | `sudo ./gigafrost setup <step>`: asks again with your old answer suggested |
+| `Connection timed out` after the VPN step | Switch the VPN on, `ssh -i mykey.pem ubuntu@10.66.0.1` |
+| `Only 1 NVIDIA GPU found` | The server needs two L40S GPUs |
+| `There is no step called ...` | `sudo ./gigafrost steps` lists the names |
+| A step says **NOT done** | Read the FAIL lines, fix, run again |
+| Engine "ran out of GPU memory" | Check `nvidia-smi` for other programs; lower the memory setting in `/etc/gigafrost/engine.env`; `setup engine` |
+| API answers 401 | Missing or wrong API key |
+| API answers 429 | That key's rate limit; wait or raise it in the console |
+| API answers 524 (public address) | Answer took over 100 s through Cloudflare; use streaming |
+| Anything else | Send the newest file in `/var/log/gigafrost/` to your Gigabrain contact |
+
+---
+
+## 7. What is where on the server
+
+| Path | What |
+|---|---|
+| `/etc/gigafrost/gigafrost.env` | Your answers (root only) |
+| `/etc/gigafrost/engine.env` | Engine choice and settings |
+| `/etc/gigafrost/gateway/` | Gateway settings (secrets root only) |
+| `/etc/gigafrost/vpn/clients/` | VPN files per person |
+| `/etc/gigafrost/tls/` | Your certificate and key (key root only) |
+| `/opt/models/` | Model files |
+| `/var/lib/gigafrost/` | Which steps are done; gateway data |
+| `/var/log/gigafrost/` | A log of every run |
+
+**Open ports:**
+
+- 22 (SSH), only from the VPN and the private network you chose;
+- 51820/udp (WireGuard);
+- 443, only if step 8 is done (Cloudflare-only when orange).
+
+The engine and gateway open nothing to the outside.
