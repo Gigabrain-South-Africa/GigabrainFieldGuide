@@ -72,7 +72,7 @@ cd ~/GigabrainFieldGuide
 sudo ./gigafrost
 ```
 
-The tool shows what is done, explains the next step and asks **"Start this step now?"**: press Enter. After each step it shows PASS/FAIL checks and asks **"Continue to the next step?"**: press Enter to go on, or type `n` to stop. After a restart, log in and run `sudo ./gigafrost` again. From step 0 on, `sudo gigafrost` works from any folder, and the login screen shows how far the setup is. It always picks up where you left off.
+The tool first offers **fast mode**: press Enter. It then takes the suggested answer to every question by itself and runs from step to step; it only stops for what nobody can guess (loading the VPN file, the admin password, your web address and certificate, restarts). Without fast mode it asks every question and **"Start this step now?"**: press Enter. After each step it shows PASS/FAIL checks and asks **"Continue to the next step?"**: press Enter to go on, or type `n` to stop. After a restart, log in and run `sudo ./gigafrost` again. From step 0 on, `sudo gigafrost` works from any folder, and the login screen shows how far the setup is. It always picks up where you left off.
 
 ### 3. Answer the questions, step by step
 

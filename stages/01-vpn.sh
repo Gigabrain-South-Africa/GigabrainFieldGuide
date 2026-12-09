@@ -52,7 +52,7 @@ if [[ ${GF_MODE:-run} == run ]]; then
     run systemctl enable --now "wg-quick@$WG_IF"
     save_conf GF_VPN_CIDR "$WG_NET.0/24"
 
-    ask GF_VPN_FIRST_PERSON "A short name for YOUR VPN access, e.g. thandi-laptop" "" '^[a-z0-9][a-z0-9_-]{0,31}$' "Use lower-case letters, digits and - only, no spaces, e.g. thandi-laptop."
+    ask GF_VPN_FIRST_PERSON "A short name for YOUR VPN access, e.g. thandi-laptop" "admin-laptop" '^[a-z0-9][a-z0-9_-]{0,31}$' "Use lower-case letters, digits and - only, no spaces, e.g. thandi-laptop."
     [[ -f $WG_DIR/clients/$GF_VPN_FIRST_PERSON.conf ]] || GF_VPN_QUIET_ADD=1 vpn_add "$GF_VPN_FIRST_PERSON"
     record_version wireguard-tools "$(wg --version | awk '{print $2}')"
   else
@@ -71,15 +71,16 @@ if [[ ${GF_MODE:-run} == run ]]; then
     if vpn_any_handshake; then info "A VPN connection is already active. Good."
     elif [[ $GF_NONINTERACTIVE != 1 ]]; then
       vpn_show "$GF_VPN_FIRST_PERSON"
+      # No question: watch for the connection. Only ask after 3 quiet minutes.
       while ! vpn_any_handshake; do
-        confirm "Is the VPN switched on in the WireGuard app? (y = check now, n = skip for now)" y || { warn "Skipped. Nobody has tested the VPN yet."; break; }
-        info "Waiting up to 60 seconds for your device to connect..."
-        for _ in $(seq 1 12); do vpn_any_handshake && break; sleep 5; done
-        if vpn_any_handshake; then info "Connected. The VPN works."; else
-          warn "No connection yet. Check: the app shows 'Active'; the Endpoint in the file is $GF_PUBLIC_IP:$WG_PORT;"
-          warn "UDP port $WG_PORT is allowed in your cloud's security group / firewall for this server."
-        fi
+        info "Waiting for your device to connect (up to 3 minutes; this screen moves on by itself)..."
+        for _ in $(seq 1 36); do vpn_any_handshake && break; sleep 5; done
+        vpn_any_handshake && break
+        warn "No connection yet. Check: the app shows 'Active'; the Endpoint in the file is $GF_PUBLIC_IP:$WG_PORT;"
+        warn "UDP port $WG_PORT is allowed in your cloud's security group / firewall for this server."
+        confirm "Keep waiting? (n = skip the VPN test for now)" y || { warn "Skipped. Nobody has tested the VPN yet."; break; }
       done
+      vpn_any_handshake && info "Connected. The VPN works."
     fi
   fi
 

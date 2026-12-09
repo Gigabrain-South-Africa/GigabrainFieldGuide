@@ -72,6 +72,16 @@ case $cmd in
   guided)
     show_progress
     first=1
+    if [[ -z ${GF_ACCEPT_DEFAULTS-} ]] && next_file >/dev/null; then
+      printf '\n%s%s\n  FAST MODE%s\n' "$C_HEAD" "$GF_RULE" "$C_OFF"
+      info "Most questions have a suggested answer that is right for almost everyone."
+      info "Fast mode takes those answers by itself and goes from step to step without asking."
+      info "You are still asked for what nobody can guess: loading the VPN file, the admin password,"
+      info "your web address and certificate (if you want one), and restarts."
+      printf '%s%s%s\n' "$C_HEAD" "$GF_RULE" "$C_OFF"
+      if confirm "Use fast mode?" y; then save_conf GF_ACCEPT_DEFAULTS 1; GF_ACCEPT_DEFAULTS=1; else save_conf GF_ACCEPT_DEFAULTS 0; GF_ACCEPT_DEFAULTS=0; fi
+      export GF_ACCEPT_DEFAULTS
+    fi
     while f=$(next_file); do
       nth=$(( $(step_files | grep -n "^$f$" | cut -d: -f1) ))
       printf '\n%s%s\n  NEXT STEP %s of %s:  %s · %s%s\n' "$C_HEAD" "$GF_RULE" "$nth" "$(step_files | wc -l)" "$(step_name "$f")" "$(meta "$f" TITLE)" "$C_OFF"
@@ -80,7 +90,8 @@ case $cmd in
       [[ -f $GF_STATE_DIR/$(step_name "$f").restarted ]] && info "The server restarted during this step. Run it again now to finish it (the slow part is already done)."
       printf '%s%s%s\n' "$C_HEAD" "$GF_RULE" "$C_OFF"
       if [[ $first == 1 ]]; then q="Start this step now?"; else q="Continue to the next step ($(step_name "$f"))?"; fi
-      if confirm "$q" y; then GF_GUIDED=1 do_step "$f" run
+      if [[ ${GF_ACCEPT_DEFAULTS:-0} == 1 && $first == 0 ]]; then info "Fast mode: starting it now (Ctrl+C stops; run sudo gigafrost to carry on later)."; GF_GUIDED=1 do_step "$f" run
+      elif confirm "$q" y; then GF_GUIDED=1 do_step "$f" run
       else info "Stopped here. Carry on any time with: sudo gigafrost"; exit 0; fi
       stage_done "$(step_name "$f")" || exit 0      # not done (e.g. waiting for you): stop and let you read
       first=0

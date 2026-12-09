@@ -137,7 +137,7 @@ if [[ ${GF_MODE:-run} == run ]]; then
   info "        certificate with its private key. Nothing here buys or creates public certificates."
   info "  no  = a private address that only works over the VPN: https://$(vpn_address). This server makes its certificate."
   # Asked once and remembered; "sudo ./gigafrost setup https" asks again so it can be changed later.
-  ask GF_HTTPS "Set up a public HTTPS address now? Type yes or no" "no" '^([Yy]([Ee][Ss])?|[Nn][Oo]?)$' "Type yes or no."
+  GF_ACCEPT_DEFAULTS=0 ask GF_HTTPS "Set up a public HTTPS address now? Type yes or no" "no" '^([Yy]([Ee][Ss])?|[Nn][Oo]?)$' "Type yes or no."
   case ${GF_HTTPS,,} in y|yes) save_conf GF_HTTPS yes ;; *) save_conf GF_HTTPS no ;; esac
   rm -f "$GF_STATE_DIR/https.skipped"
 fi

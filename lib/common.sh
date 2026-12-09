@@ -93,6 +93,10 @@ ask() {
     fi
     def=${!k}
   fi
+  # Fast mode (chosen once in guided mode): take the suggested answer without asking.
+  if [[ ${GF_ACCEPT_DEFAULTS:-0} == 1 && -n $def && ${GF_EXPLICIT:-0} != 1 && $GF_NONINTERACTIVE != 1 ]]; then
+    save_conf "$k" "$def"; info "$q -> $def (suggested answer, fast mode)"; return 0
+  fi
   if [[ $GF_NONINTERACTIVE == 1 ]]; then
     [[ -n $def ]] || die "$k is required in $GF_CONF (non-interactive mode): $q"
     save_conf "$k" "$def"; info "$q -> $def (default)"; return 0
