@@ -294,9 +294,11 @@ The container is hardened: it runs as a normal user, with a read-only file syste
 - **Public address** (answer `yes`): your own web address (e.g. `https://api.yourcompany.com`) with **your own certificate**. Works from anywhere.
 - **VPN only** (answer `no`): `https://10.66.0.1`, with a certificate this server makes. Works only while your VPN is on. Nothing else is needed: skip the "Before you start" list below.
 
-In both cases you then open the address in a browser and sign in with the admin password from step 7. API calls without a key are refused at the door (401). Sign-in attempts are limited to 5 per minute per address, so passwords cannot be guessed quickly. If Cloudflare proxies the address (orange cloud), port 443 is opened to Cloudflare's addresses only.
+In both cases you then open the address in a browser and sign in with the admin password from step 7. API calls without a key are refused at the door (401). Sign-in attempts (right or wrong) are limited to 5 per minute per address, so passwords cannot be guessed quickly. If Cloudflare proxies the address (orange cloud), port 443 is opened to Cloudflare's addresses only.
 
 **VPN only: the certificate warning.** Your browser warns once that it does not know the certificate. Either accept the warning, or install this server's certificate authority on your laptop: show it with `sudo cat /etc/gigafrost/tls/internal-ca.crt`, save the text as `gigafrost-ca.crt`, and open the file (Mac: Keychain Access, set to "Always Trust"; Windows: Install Certificate, "Trusted Root Certification Authorities"). Apps that call the API over the VPN use the same file (`curl --cacert gigafrost-ca.crt ...`).
+
+**Changing it later.** Run `sudo ./gigafrost setup https` again and answer the first question the other way. Switching to VPN only stops the public address at once.
 
 **Before you start** (public address only)
 
@@ -398,7 +400,9 @@ curl https://api.yourcompany.com/v1/chat/completions \
 | `certificate and the private key do not belong together` / `not for <your address>` / `has expired` | You copied the wrong files. Get the matching certificate + key for your address, copy them, `setup https` |
 | `Share links need a public address` | Use `sudo ./gigafrost vpn show <name>` (QR code / file) instead, or set up a public address in step 8 |
 | `Too many sign-in attempts from your address` | 5 wrong sign-ins in a minute. Wait one minute, then sign in with the right password. Forgot it: `sudo ./gigafrost setup gateway`, answer `y` to change it |
-| Browser page "Giga Frost is starting or stopped" | The gateway is not running. On the server: `sudo ./gigafrost verify gateway`, then `sudo ./gigafrost setup gateway` if it fails |
+| Browser page "Giga Frost is starting or stopped" | The gateway is not running. On the server: `sudo ./gigafrost setup gateway` starts it again (`verify gateway` only checks) |
+| `No VPN access called '<name>'` | Check the name with `sudo ./gigafrost vpn list`, or add it: `sudo ./gigafrost vpn add <name>` |
+| `FAIL Port 443 open to Cloudflare only` / `FAIL Port 443 is open in the firewall` | The HTTPS firewall rules are missing. Run `sudo ./gigafrost setup https` (keeps your certificate) |
 | Browser warns about the certificate at `https://10.66.0.1` | Expected for the VPN-only address. Accept it, or install the server's CA (step 8) |
 | `The Giga Frost proxy image could not be downloaded` | Allow outbound HTTPS to `ghcr.io` and `pkg-containers.githubusercontent.com`, or copy `gf-proxy-<version>.tar` from your Gigabrain contact to `/tmp`, then `sudo ./gigafrost setup https` |
 | VPN: `No connection yet` | WireGuard app shows Active? UDP 51820 allowed in the cloud security group? Endpoint in the file = floating IP:51820? |

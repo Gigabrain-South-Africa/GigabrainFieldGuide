@@ -143,6 +143,7 @@ if [[ ${GF_MODE:-run} == run ]]; then
 fi
 
 if [[ ${GF_MODE:-run} == run && $GF_HTTPS != yes ]]; then
+  [[ -f $GF_STATE_DIR/https.passed && -f $TLS_DIR/Caddyfile ]] && ! grep -q "^	bind " "$TLS_DIR/Caddyfile" && warn "Switching to the VPN-only address: the public address stops working now."
   ADDR=$(vpn_address); [[ -n $ADDR ]] || die "Could not find this server's VPN address. Run: sudo ./gigafrost verify vpn"
   save_conf GF_API_URL "https://$ADDR"
   [[ ${GF_VPN_MODE:-1} == 1 ]] && ! ip -4 addr show "$WG_IF" 2>/dev/null | grep -q "inet $ADDR/" && die "The VPN ($WG_IF) is not running, so https://$ADDR cannot work. Run: sudo ./gigafrost setup vpn"
