@@ -34,20 +34,29 @@ if [[ ${GF_MODE:-run} == run ]]; then
   ensure_secret GF_SELFTEST_KEY sk-bf-
   ensure_secret GF_GATEWAY_RATECHECK_KEY sk-bf-
 
-  # 3. Image: newest release resolved now, then pinned by digest so a restart never pulls something new.
-  GF_GATEWAY_IMAGE=${GF_GATEWAY_IMAGE:-maximhq/bifrost:latest}
-  run docker pull -q "$GF_GATEWAY_IMAGE"
+  # 3. Image: the Gigabrain build of Bifrost ("Giga Frost": GB console + our defaults).
+  #    Newest gigaforge/giga-frost tag already on this server, else loaded from an image file
+  #    (images/giga-frost-*.tar next to this tool, or /tmp), else pulled. Then pinned by ID/digest.
+  if [[ -z ${GF_GATEWAY_IMAGE-} ]]; then
+    GF_GATEWAY_IMAGE=$(docker images --format '{{.Repository}}:{{.Tag}}' gigaforge/giga-frost | grep -v '<none>' | sort -V | tail -1)
+    if [[ -z $GF_GATEWAY_IMAGE ]]; then
+      tarball=$(ls -1 "$GF_ROOT"/images/giga-frost*.tar /tmp/giga-frost*.tar 2>/dev/null | sort -V | tail -1 || true)
+      if [[ -n $tarball ]]; then
+        info "Loading the Giga Frost gateway image from $tarball"
+        run docker load -i "$tarball"
+        GF_GATEWAY_IMAGE=$(docker images --format '{{.Repository}}:{{.Tag}}' gigaforge/giga-frost | grep -v '<none>' | sort -V | tail -1)
+      fi
+    fi
+    [[ -n $GF_GATEWAY_IMAGE ]] || die "The Giga Frost gateway image is not on this server. Copy the file giga-frost-<version>.tar from your Gigabrain contact to /tmp on this server (scp ... ubuntu@<server>:/tmp/), then run: sudo ./gigafrost setup gateway"
+  elif ! docker image inspect "$GF_GATEWAY_IMAGE" >/dev/null 2>&1; then
+    run docker pull -q "$GF_GATEWAY_IMAGE"
+  fi
   ref=$(docker image inspect "$GF_GATEWAY_IMAGE" --format '{{index .RepoDigests 0}}' 2>/dev/null || true)
   [[ -n $ref ]] || ref=$(docker image inspect "$GF_GATEWAY_IMAGE" --format '{{.Id}}')   # locally built image
   save_conf GF_GATEWAY_IMAGE_REF "$ref"
-  record_version gateway-image "$ref"
-  if [[ $GF_GATEWAY_IMAGE == maximhq/bifrost:* ]]; then
-    info "Gateway image: upstream Bifrost ($ref)."
-    info "This is the standard Bifrost console, not the GigaFrost-styled one. Security and API behaviour are the same."
-    info "To use a GigaFrost-styled image, set GF_GATEWAY_IMAGE=<image> in $GF_CONF and run: sudo ./gigafrost setup gateway"
-  else
-    info "Gateway image: $ref"
-  fi
+  record_version gateway-image "$GF_GATEWAY_IMAGE ($ref)"
+  info "Gateway image: $GF_GATEWAY_IMAGE"
+  [[ $GF_GATEWAY_IMAGE == maximhq/bifrost:* ]] && warn "This is upstream Bifrost, not the Gigabrain Giga Frost build."
 
   # 4. Which model the engine serves.
   model=$(engine_model_name) || true
@@ -90,6 +99,7 @@ check "All Linux capabilities dropped"               bash -c "docker inspect $C 
 check "Cannot gain new privileges"                   bash -c "docker inspect $C --format '{{.HostConfig.SecurityOpt}}' | grep -q no-new-privileges"
 check "Memory and process limits set"                bash -c "[ \$(docker inspect $C --format '{{.HostConfig.Memory}}') -gt 0 ] && [ \$(docker inspect $C --format '{{.HostConfig.PidsLimit}}') -gt 0 ]"
 check "Image pinned to the resolved version"         bash -c "[ \"\$(docker inspect $C --format '{{.Config.Image}}')\" = '${GF_GATEWAY_IMAGE_REF-}' ]"
+check "Gateway runs the Gigabrain Giga Frost build"   bash -c "docker image inspect \"\$(docker inspect $C --format '{{.Image}}')\" --format '{{join .RepoTags \" \"}}' | grep -q 'gigaforge/giga-frost:'"
 # Network exposure
 check "Published only on 127.0.0.1:$GF_GATEWAY_PORT" bash -c "out=\$(docker port $C); [ \"\$(echo \"\$out\" | grep -c .)\" -ge 1 ] && ! echo \"\$out\" | grep -v -E '^8080/tcp -> 127\.0\.0\.1:$GF_GATEWAY_PORT\$'"
 check "Nothing else listens on port $GF_GATEWAY_PORT" bash -c "! ss -Htln \"sport = :$GF_GATEWAY_PORT\" | awk '{print \$4}' | grep -v '^127\.0\.0\.1:'"

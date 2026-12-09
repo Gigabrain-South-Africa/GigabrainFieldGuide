@@ -270,7 +270,7 @@ Then open http://localhost:8080 in your browser and log in. Create an API key fo
 
 **Done when** all gateway checks pass. Among them: no key gives 401, a wrong key gives 401, an over-limit key gets 429, oversized requests get 413, prompts are not in the logs, and the self-test key gets an answer from the engine.
 
-**Note.** This MVP installs the standard Bifrost gateway image. The tool prints which image it installed. The Giga Frost-styled console image follows.
+**Gateway image.** The step installs the Gigabrain **Giga Frost** build (`gigaforge/giga-frost`, the Giga Frost console). Your Gigabrain contact provides it as a file, `giga-frost-<version>.tar`. Copy it to the server before this step: `scp -i mykey.pem giga-frost-<version>.tar ubuntu@10.66.0.1:/tmp/`. The step loads it, uses the newest version present, and pins it.
 
 ---
 
@@ -364,6 +364,7 @@ curl https://api.yourcompany.com/v1/chat/completions \
 | API answers 429 | That key's rate limit; wait or raise it in the console |
 | API answers 524 (public address) | Answer took over 100 s through Cloudflare; use streaming |
 | `Stopped after 3 tries` | Nothing was changed. Run the same command again and type an answer the message allows |
+| `The Giga Frost gateway image is not on this server` | Copy `giga-frost-<version>.tar` from your Gigabrain contact to `/tmp` on the server, then `sudo ./gigafrost setup gateway` |
 | `... Cloudflare Origin certificate ... GREY (DNS only)` | In Cloudflare DNS click the record's grey cloud so it turns orange (Proxied), or use a public certificate. Then `sudo ./gigafrost setup https` |
 | `Cannot read /tmp/....pem` | Copy the certificate files to the server first (step 8, "Before you start"), then `setup https` |
 | `certificate and the private key do not belong together` / `not for <your address>` / `has expired` | You copied the wrong files. Get the matching certificate + key for your address, copy them, `setup https` |
