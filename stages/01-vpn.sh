@@ -80,10 +80,17 @@ if [[ ${GF_MODE:-run} == run ]]; then
   me=$(ssh_client_ip)
   def_extra=none
   if [[ -n $me ]] && is_private_ip "$me"; then def_extra=$(python3 -c "import ipaddress,sys;print(ipaddress.ip_network(sys.argv[1]+'/24',strict=False))" "$me"); fi
+  # Not logged in from a private network (e.g. straight over the internet): suggest this server's own private network.
+  if [[ $def_extra == none ]]; then
+    own_priv=$(ip -4 -o addr show scope global | awk '{print $4}' | while read -r c; do is_private_ip "${c%/*}" && [[ ${c%/*} != ${WG_NET:-10.66.0}.* ]] && echo "$c"; done | head -1)
+    [[ -n $own_priv ]] && def_extra=$(python3 -c "import ipaddress,sys;n=ipaddress.ip_network(sys.argv[1],strict=False);print(n if n.prefixlen>=16 else ipaddress.ip_network(sys.argv[1].split('/')[0]+'/24',strict=False))" "$own_priv")
+  fi
   info ""
-  info "SSH will be allowed only from the VPN ($GF_VPN_CIDR, the VPN's own private addresses)."
-  info "You can also keep SSH open from one private network (for example your cloud's internal network),"
-  info "so you can still get in if the VPN is down. Type 'none' to allow the VPN only."
+  info "SSH will be allowed only from the VPN ($GF_VPN_CIDR). SSH from the internet (the public IP) is always closed."
+  info "Choose a backup way in, in case the VPN ever stops working:"
+  info "  - a private network inside your cloud (other servers there, e.g. a jump host, can still SSH in). Suggested below:"
+  info "    this server's own private network. Press Enter to accept it."
+  info "  - none = VPN only (most secure; if the VPN breaks you use the console in your cloud dashboard)."
   while true; do
     ask GF_SSH_EXTRA_CIDR "Also allow SSH from this private network" "$def_extra" '^(none|[0-9./]+)$' "Type a private range like 10.0.0.0/24, or none."
     [[ $GF_SSH_EXTRA_CIDR == none ]] && break

@@ -157,7 +157,7 @@ The step list in the tool always matches this table: `sudo ./gigafrost steps`.
 | Public (floating) IP address | The floating IP from the cloud console (not the `10.x.x.x` one) |
 | A short name for YOUR VPN access | e.g. `thandi-laptop` (lower-case, digits, dashes) |
 | Is the VPN switched on? | Load the VPN file (below), switch it on in the app, then answer `y`. The tool waits up to 60 s for it to connect. Not ready yet? Answer `n`: the step continues and says clearly that the VPN is **not tested**; connect later and run `sudo ./gigafrost verify vpn` |
-| Also allow SSH from this private network | Press Enter. The suggestion is the private network your login comes from now, kept as a backup way in (only machines inside your cloud network can use it). `none` = VPN-only SSH; choose it only after the VPN is tested |
+| Also allow SSH from this private network | Press Enter. The suggestion is your cloud's private network (the one your login comes from, or else the server's own), kept as a backup way in if the VPN breaks: only machines inside your cloud network can use it. `none` = VPN-only SSH. SSH from the internet (the public IP) is always closed after this step |
 
 **Loading your VPN file.** The tool prints your VPN file on the screen, between `----- copy from the next line -----` and `----- copy up to the line above -----`, with the steps above it:
 
