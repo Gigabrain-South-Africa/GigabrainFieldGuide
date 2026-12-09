@@ -95,7 +95,7 @@ sudo ./gigafrost
 
 | Command | What it does |
 |---|---|
-| `sudo ./gigafrost` | Guided mode: do the next step |
+| `sudo ./gigafrost` (after step 0 also `sudo gigafrost` from any folder) | Guided mode: does the next step, then asks "Continue to the next step?" after each one |
 | `sudo ./gigafrost progress` | Which steps are done |
 | `sudo ./gigafrost continue --all` | Run all remaining steps one after another |
 | `sudo ./gigafrost setup <step>` | Run (or redo) one step, asking every question again |

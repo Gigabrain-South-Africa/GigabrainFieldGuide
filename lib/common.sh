@@ -137,7 +137,7 @@ gate() {  # records the step as done, or exits non-zero
   if [[ $GF_FAILS -eq 0 ]]; then
     rm -f "$GF_STATE_DIR/$STEP.skipped" "$GF_STATE_DIR/$STEP.restarted"; date -u +%FT%TZ > "$GF_STATE_DIR/$STEP.passed"
     printf '  %sStep %s is done.%s' "$C_OK" "'$STEP'" "$C_OFF"
-    [[ ${GF_MODE:-run} == run ]] && printf ' Next: sudo ./gigafrost continue'; printf '\n'
+    [[ ${GF_MODE:-run} == run && -z ${GF_GUIDED-} ]] && printf ' Next: sudo gigafrost'; printf '\n'
   else
     rm -f "$GF_STATE_DIR/$STEP.passed"
     printf '  %sStep %s is NOT done.%s Fix the FAIL lines above (each says what is wrong), then run: sudo ./gigafrost setup %s\n' "$C_BAD" "'$STEP'" "$C_OFF" "$STEP"

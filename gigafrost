@@ -69,13 +69,19 @@ cmd=${1:-guided}; shift || true
 case $cmd in
   guided)
     show_progress
-    if f=$(next_file); then
+    first=1
+    while f=$(next_file); do
       info ""; info "Next: $(step_name "$f") · $(meta "$f" TITLE) ($(meta "$f" TIME))"
       [[ -f $GF_STATE_DIR/$(step_name "$f").restarted ]] && info "The server restarted during this step. Run it again now to finish it (the slow part is already done)."
       info "$(meta "$f" WHY)"
       info ""; info "To start it: press Enter. To stop here: type n and press Enter."
-      if confirm "Start this step now?" y; then do_step "$f" run; else info "Nothing changed. Run 'sudo ./gigafrost' again when you are ready."; fi
-    else info "Every step is done. Check the whole server any time with: sudo ./gigafrost verify all"; fi ;;
+      if [[ $first == 1 ]]; then q="Start this step now?"; else q="Continue to the next step ($(step_name "$f"))?"; fi
+      if confirm "$q" y; then GF_GUIDED=1 do_step "$f" run
+      else info "Stopped here. Carry on any time with: sudo gigafrost"; exit 0; fi
+      stage_done "$(step_name "$f")" || exit 0      # not done (e.g. waiting for you): stop and let you read
+      first=0
+    done
+    info ""; info "Every step is done. Check the whole server any time with: sudo gigafrost verify all" ;;
   progress|status) show_progress ;;
   continue|next)
     if [[ ${1-} == --all ]]; then
