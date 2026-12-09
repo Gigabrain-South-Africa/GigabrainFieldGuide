@@ -58,10 +58,9 @@ sudo ./gigafrost
 | 7 | `gateway` | Start the GigaFrost gateway (API keys, limits, admin console) | ~3 min | none |
 | 8 | `https` | Public HTTPS address for the API | ~10 min, plus getting your certificate | Set up a public HTTPS address now? Type yes or no; Your API web address, e.g. https://api.example.com; Public (floating) IP address of this server; Path to the certificate file on this server (PEM, full chain); Path to the private key file on this server (PEM) |
 | 9 | `selftest` | Run the full self-test | ~3 min | none |
-| 10 | `benchmark` | Measure speed: one GPU pair against two pairs | ~25 min (the engine is stopped while this runs) | none |
 <!-- end generated -->
 
-All steps are in place. The full guide is [docs/field-guide.md](docs/field-guide.md) (PDF alongside). Draft: the benchmark step is not yet tested.
+All steps are in place. The full guide is [docs/field-guide.md](docs/field-guide.md) (PDF alongside). An optional speed test lives outside the setup: `sudo tools/benchmark.sh`.
 
 The `vpn` step is always required: admins reach the server only over a VPN. The `https` step is optional: it publishes the API at your own web address with your own certificate.
 

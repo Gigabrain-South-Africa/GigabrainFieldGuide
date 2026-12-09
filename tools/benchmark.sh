@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Not a setup step. Separate, optional tool: sudo tools/benchmark.sh (stops the engine for ~25 min).
 # STEP: benchmark
 # TITLE: Measure speed: one GPU pair against two pairs
 # TIME: ~25 min (the engine is stopped while this runs)

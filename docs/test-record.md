@@ -7,6 +7,7 @@ Server: GigaForge_DevQuadGPU1 (4x L40S, Ubuntu 26.04). All commands are in the l
 | Check | Result |
 |---|---|
 | Gateway on the GB Giga Frost build (skin5) [S9.10, S12.91] | gateway 32/32, https 16/16, public chat "391", console title "Giga Frost" |
+| Self-test, all 10 setup steps done [S12.20] | selftest 15/15 (engine + gateway path, restart survival); progress 10 of 10 |
 | Steps 0 to 8 gates | preflight 11/11, vpn 8/8, driver 8/8, docker 6/6, gpu-link 4/4, models 4/4, engine 10/10, gateway 31/31, https 16/16 |
 | Public URL without key | 401 |
 | `/v1/models` with self-test key | `vllm/qwen3.8-27b` |

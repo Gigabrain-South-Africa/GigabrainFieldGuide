@@ -1,6 +1,6 @@
 # Giga Frost Field Guide · Private AI endpoint on two L40S GPUs
 
-**Version:** MVP draft, 2026-12-09. Steps marked *(being finished)* are still in testing.
+**Version:** Draft, 2026-12-09.
 
 This guide takes a brand-new Ubuntu GPU server to a private, secured AI endpoint:
 
@@ -108,7 +108,6 @@ sudo ./gigafrost
 | 7 | `gateway` (`stages/07-gateway.sh`) | Giga Frost gateway: keys, limits, console | ~3 min | admin user, admin password |
 | 8 | `https` (`stages/08-https.sh`) | *Optional:* public HTTPS address | ~10 min | yes/no, web address, certificate files |
 | 9 | `selftest` (`stages/09-selftest.sh`) | Full end-to-end self-test | ~5 min | nothing |
-| 10 | `benchmark` (`stages/10-benchmark.sh`) | *Optional:* speed test *(being finished)* | ~30 min | nothing |
 
 The step list in the tool always matches this table: `sudo ./gigafrost steps`.
 
@@ -329,9 +328,6 @@ Any problem stops the step with nothing changed and a message saying what to fix
 
 Prints a results table. Run it any time with `sudo ./gigafrost verify selftest`.
 
-### Step 10 · `benchmark` · Speed test *(optional, being finished)*
-
-**What it does.** Measures answers per second and response times at 1, 8 and 32 users at once. On a four-GPU server it also compares one engine on two cards with two engines on four cards. Results are saved in `/var/log/gigafrost/benchmark-*.md`. The normal setup is restored afterwards.
 
 ---
 
@@ -382,7 +378,11 @@ curl https://api.yourcompany.com/v1/chat/completions \
 
 ---
 
-## 7. What is where on the server
+## 7. Optional: speed test
+
+Not part of the setup. When the server is not in use, `sudo tools/benchmark.sh` measures speed and response times at 1, 8 and 32 users at once and, on a four-GPU server, compares one engine on two cards with two engines on four cards. **It stops the engine for about 25 minutes** and restores it afterwards. Results: `/var/log/gigafrost/benchmark-*.md`.
+
+## 8. What is where on the server
 
 | Path | What |
 |---|---|
