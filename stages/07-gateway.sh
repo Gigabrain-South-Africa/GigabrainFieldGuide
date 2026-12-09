@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# STEP: gateway
+# TITLE: Start the GigaFrost gateway (API keys, limits, admin console)
+# TIME: ~3 min
+# WHY: Puts the GigaFrost gateway in front of the engine so every request needs an API key, each key has its own limits, prompts are never logged, and the admin console is only reachable through an SSH tunnel.
+# Proven on: GigaForge_DevQuadGPU1, ledger steps S9.x. Hardening plan: working/HARDENING-PLAN.md.
+source "$(dirname "$(readlink -f "$0")")/../lib/common.sh"
+source "$GF_ROOT/lib/gateway.sh"
+load_conf; start_log
+require_stage engine
+
+if [[ ${GF_MODE:-run} == run ]]; then
+  head1 "Step gateway · GigaFrost gateway"
+  docker network inspect "$GF_GATEWAY_BACKEND_NET" >/dev/null 2>&1 \
+    || die "The engine network '$GF_GATEWAY_BACKEND_NET' does not exist. Finish the engine step first: sudo ./gigafrost setup engine"
+
+  # 1. Questions. The password is read without echo; ask() is never used for secrets.
+  ask GF_ADMIN_USER "Admin user name for the gateway console" admin '^[a-z][a-z0-9._-]{2,31}$' "Use 3 to 32 lower-case letters, numbers, dots, dashes or underscores."
+  if [[ -n ${GF_ADMIN_PASSWORD-} && -n $(password_problems "$GF_ADMIN_PASSWORD") ]]; then
+    # A saved password that no longer meets the rule is never applied.
+    [[ $GF_NONINTERACTIVE == 1 ]] && die "GF_ADMIN_PASSWORD in $GF_CONF is too weak: $(password_problems "$GF_ADMIN_PASSWORD" | paste -sd ';'). Nothing was changed."
+    warn "The saved admin password is too weak; choose a new one."
+    unset GF_ADMIN_PASSWORD
+  fi
+  if [[ -z ${GF_ADMIN_PASSWORD-} ]]; then
+    ask_admin_password
+  elif [[ ${GF_EXPLICIT:-0} == 1 && $GF_NONINTERACTIVE != 1 ]] && confirm "Change the admin password?" n; then
+    unset GF_ADMIN_PASSWORD; ask_admin_password
+  fi
+
+  # 2. Secrets generated once and kept (the encryption key must never change).
+  ensure_secret GF_GATEWAY_ENCRYPTION_KEY
+  ensure_secret GF_GATEWAY_SETUP_TOKEN
+  ensure_secret GF_SELFTEST_KEY sk-bf-
+  ensure_secret GF_GATEWAY_RATECHECK_KEY sk-bf-
+
+  # 3. Image: newest release resolved now, then pinned by digest so a restart never pulls something new.
+  GF_GATEWAY_IMAGE=${GF_GATEWAY_IMAGE:-maximhq/bifrost:latest}
+  run docker pull -q "$GF_GATEWAY_IMAGE"
+  ref=$(docker image inspect "$GF_GATEWAY_IMAGE" --format '{{index .RepoDigests 0}}' 2>/dev/null || true)
+  [[ -n $ref ]] || ref=$(docker image inspect "$GF_GATEWAY_IMAGE" --format '{{.Id}}')   # locally built image
+  save_conf GF_GATEWAY_IMAGE_REF "$ref"
+  record_version gateway-image "$ref"
+
+  # 4. Which model the engine serves.
+  model=$(engine_model_name) || true
+  [[ -n $model ]] || die "Could not find the engine's model name (engine.env has no GF_ENGINE_MODEL_NAME and $GF_ENGINE_URL/v1/models did not answer). Check the engine: sudo ./gigafrost verify engine"
+  save_conf GF_GATEWAY_MODEL "$model"
+  info "Engine serves: $model"
+
+  # 5. Files. Secrets file and config are root-only; the data folder belongs to the container user.
+  install -d -m 0750 "$GF_GATEWAY_DIR"
+  install -d -m 0700 "$GF_GATEWAY_DATA"
+  [[ $EUID -eq 0 ]] && run chown 1000:0 "$GF_GATEWAY_DATA"
+  write_gateway_env
+  write_gateway_config "$model"
+  write_gateway_compose
+  run docker compose -f "$GF_GATEWAY_DIR/compose.yaml" config -q
+
+  # 6. Start (up -d re-reads the env file; restart re-reads config.json).
+  run docker compose -f "$GF_GATEWAY_DIR/compose.yaml" up -d --remove-orphans
+  run docker compose -f "$GF_GATEWAY_DIR/compose.yaml" restart gateway
+  gw_wait_healthy || die "The gateway did not become healthy in 2 minutes. See: docker logs $GF_GATEWAY_NAME"
+  record_version gateway-version "$(curl -fsS -m 5 "$GW_URL/api/version" 2>/dev/null | tr -d '"\n' || echo unknown)"
+
+  head1 "Admin console"
+  info "The console is only reachable from this server. From your laptop (over the admin VPN):"
+  info "  ssh -L $GF_GATEWAY_PORT:127.0.0.1:$GF_GATEWAY_PORT <you>@<this server>"
+  info "then open http://localhost:$GF_GATEWAY_PORT and log in as '$GF_ADMIN_USER'."
+fi
+
+head1 "Checking: gateway"
+M=${GF_GATEWAY_MODEL-}
+C=$GF_GATEWAY_NAME
+export GF_ADMIN_USER GF_ADMIN_PASSWORD GF_SELFTEST_KEY GF_GATEWAY_RATECHECK_KEY
+insp() { docker inspect "$C" --format "$1" 2>/dev/null; }
+
+# Container posture
+check "Gateway container is running and healthy"     bash -c "[ \"\$(docker inspect $C --format '{{.State.Health.Status}}')\" = healthy ]"
+check "Runs as a normal user, not root"              bash -c "u=\$(docker inspect $C --format '{{.Config.User}}'); [ -n \"\$u\" ] && [ \"\${u%%:*}\" != 0 ] && [ \"\${u%%:*}\" != root ]"
+check "Root filesystem is read-only"                 bash -c "[ \"\$(docker inspect $C --format '{{.HostConfig.ReadonlyRootfs}}')\" = true ]"
+check "All Linux capabilities dropped"               bash -c "docker inspect $C --format '{{.HostConfig.CapDrop}}' | grep -qi all"
+check "Cannot gain new privileges"                   bash -c "docker inspect $C --format '{{.HostConfig.SecurityOpt}}' | grep -q no-new-privileges"
+check "Memory and process limits set"                bash -c "[ \$(docker inspect $C --format '{{.HostConfig.Memory}}') -gt 0 ] && [ \$(docker inspect $C --format '{{.HostConfig.PidsLimit}}') -gt 0 ]"
+check "Image pinned to the resolved version"         bash -c "[ \"\$(docker inspect $C --format '{{.Config.Image}}')\" = '${GF_GATEWAY_IMAGE_REF-}' ]"
+# Network exposure
+check "Published only on 127.0.0.1:$GF_GATEWAY_PORT" bash -c "out=\$(docker port $C); [ \"\$(echo \"\$out\" | grep -c .)\" -ge 1 ] && ! echo \"\$out\" | grep -v -E '^8080/tcp -> 127\.0\.0\.1:$GF_GATEWAY_PORT\$'"
+check "Nothing else listens on port $GF_GATEWAY_PORT" bash -c "! ss -Htln \"sport = :$GF_GATEWAY_PORT\" | awk '{print \$4}' | grep -v '^127\.0\.0\.1:'"
+check "Joined the engine network"                    bash -c "docker inspect $C --format '{{json .NetworkSettings.Networks}}' | grep -q '\"$GF_GATEWAY_BACKEND_NET\"'"
+# Secrets on disk
+check "Secrets files are root-only"                  bash -c "[ \"\$(stat -c %a $GF_GATEWAY_DIR/gateway.env)\" = 600 ] && [ \"\$(stat -c %a $GF_CONF)\" = 600 ] && [ \"\$(stat -c %a $GF_GATEWAY_DIR/config.json)\" = 640 ]"
+check "Config file holds no secrets in clear text"   bash -c "! grep -q 'sk-bf-' $GF_GATEWAY_DIR/config.json && ! grep -qF -- \"\$GF_ADMIN_PASSWORD\" $GF_GATEWAY_DIR/config.json"
+check "Container logs hold no keys or passwords"     bash -c "! docker logs $C 2>&1 | grep -qF -e \"\$GF_SELFTEST_KEY\" -e \"\$GF_ADMIN_PASSWORD\""
+# Admin side
+check "Admin login is switched on"                   bash -c "curl -fsS -m 5 $GW_URL/api/session/is-auth-enabled | grep -q true"
+check "Admin API refuses calls without login (401)"  bash -c "[ \$(curl -s -o /dev/null -w '%{http_code}' -m 5 $GW_URL/api/config) = 401 ]"
+check "Key list refuses calls without login (401)"   bash -c "[ \$(curl -s -o /dev/null -w '%{http_code}' -m 5 $GW_URL/api/governance/virtual-keys) = 401 ]"
+check "Metrics refuse calls without login (401)"     bash -c "[ \$(curl -s -o /dev/null -w '%{http_code}' -m 5 $GW_URL/metrics) = 401 ]"
+check "Wrong admin password is refused"              bash -c "[ \$(curl -s -o /dev/null -w '%{http_code}' -m 5 -H 'content-type: application/json' -d '{\"username\":\"$GF_ADMIN_USER\",\"password\":\"wrong-Passw0rd-123!\"}' $GW_URL/api/session/login) = 401 ]"
+check "Admin password works"                         bash -c "curl -fsS -m 5 -o /dev/null -u \"\$GF_ADMIN_USER:\$GF_ADMIN_PASSWORD\" $GW_URL/api/config"
+check "Admin password meets the strength rule"       bash -c "[ -z \"\$(password_problems \"\$GF_ADMIN_PASSWORD\")\" ]"
+check "Web pages from other sites are refused (CORS)" bash -c "! curl -s -m 5 -i -X OPTIONS -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: POST' $GW_URL/v1/chat/completions | grep -qi '^access-control-allow-origin: https://evil.example'"
+# API side
+check "API refuses requests without a key (401)"     bash -c "[ \$(curl -s -o /dev/null -w '%{http_code}' -m 10 -H 'content-type: application/json' -d \"\$(chat_body '$M' hi 5)\" $GW_URL/v1/chat/completions) = 401 ]"
+check "API refuses a wrong key (401)"                bash -c "[ \$(curl -s -o /dev/null -w '%{http_code}' -m 10 -H 'authorization: Bearer sk-bf-0000000000000000' -H 'content-type: application/json' -d \"\$(chat_body '$M' hi 5)\" $GW_URL/v1/chat/completions) = 401 ]"
+check "Self-test key lists the model"                bash -c "curl -fsS -m 10 -H \"authorization: Bearer \$GF_SELFTEST_KEY\" $GW_URL/v1/models | grep -qF '$M'"
+check "Self-test key gets an answer from the engine" bash -c "curl -fsS -m 120 -H \"authorization: Bearer \$GF_SELFTEST_KEY\" -H 'content-type: application/json' -d \"\$(chat_body '$M' 'What is 17 times 23? Reply with the number only.' 64)\" $GW_URL/v1/chat/completions | grep -q 391"
+check "A model the key may not use is refused"       bash -c "c=\$(curl -s -o /dev/null -w '%{http_code}' -m 10 -H \"authorization: Bearer \$GF_SELFTEST_KEY\" -H 'content-type: application/json' -d \"\$(chat_body 'vllm/not-a-served-model' hi 5)\" $GW_URL/v1/chat/completions); [ \"\$c\" -ge 400 ] && [ \"\$c\" -lt 500 ]"
+check "Per-key rate limit trips (429)"               bash -c "for i in 1 2 3 4; do c=\$(curl -s -o /dev/null -w '%{http_code}' -m 60 -H \"authorization: Bearer \$GF_GATEWAY_RATECHECK_KEY\" -H 'content-type: application/json' -d \"\$(chat_body '$M' hi 1)\" $GW_URL/v1/chat/completions); [ \"\$c\" = 429 ] && exit 0; done; exit 1"
+check "Oversized requests are refused (413)"         bash -c "head -c 17000000 /dev/zero | tr '\\0' a | curl -s -o /dev/null -w '%{http_code}' -m 30 -H \"authorization: Bearer \$GF_SELFTEST_KEY\" -H 'content-type: application/json' --data-binary @- $GW_URL/v1/chat/completions | grep -q 413"
+check "Prompts are not written to the container log" bash -c "canary=gfcanary\$RANDOM\$RANDOM; curl -s -o /dev/null -m 120 -H \"authorization: Bearer \$GF_SELFTEST_KEY\" -H 'content-type: application/json' -d \"\$(chat_body '$M' \"Repeat: \$canary\" 16)\" $GW_URL/v1/chat/completions; sleep 1; ! docker logs $C 2>&1 | grep -q \"\$canary\""
+check "Content logging is off in the config"         bash -c "python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))[\"client\"]; sys.exit(0 if c[\"disable_content_logging\"] and c[\"enforce_auth_on_inference\"] and not c[\"allow_direct_keys\"] else 1)' $GF_GATEWAY_DIR/config.json"
+check "No MCP tools are configured"                  bash -c "! grep -q '\"mcp\"' $GF_GATEWAY_DIR/config.json"
+gate
