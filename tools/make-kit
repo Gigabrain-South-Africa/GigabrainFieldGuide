@@ -14,5 +14,15 @@ if [[ ${1-} == --with-image ]]; then
   docker save "$img" -o "$tmp/GigabrainFieldGuide/images/giga-frost-${img##*:}.tar"
 fi
 rm -f dist/GigabrainFieldGuide.zip
-(cd "$tmp" && zip -qr -X "$OLDPWD/dist/GigabrainFieldGuide.zip" GigabrainFieldGuide)
+# zip with Unix permissions kept (so ./gigafrost stays executable after unzip); python3 avoids needing 'zip'.
+python3 - "$tmp" "$PWD/dist/GigabrainFieldGuide.zip" <<'PY'
+import os, sys, zipfile
+src, out = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for root, dirs, files in os.walk(src):
+        for f in files:
+            p = os.path.join(root, f); a = os.path.relpath(p, src)
+            zi = zipfile.ZipInfo.from_file(p, a); zi.compress_type = zipfile.ZIP_STORED if f.endswith(".tar") else zipfile.ZIP_DEFLATED
+            with open(p, "rb") as fh: z.writestr(zi, fh.read())
+PY
 echo "built dist/GigabrainFieldGuide.zip ($(du -h dist/GigabrainFieldGuide.zip | cut -f1))"
