@@ -101,7 +101,7 @@ if [[ ${GF_MODE:-run} == run ]]; then
   if [[ $GF_NONINTERACTIVE != 1 && ( -z ${GF_ENGINE_HF_TOKEN-} || ${GF_EXPLICIT:-0} == 1 ) ]]; then
     info "A Hugging Face token is optional (both models are public). It only helps if downloads get rate-limited. What you type is hidden."
     keep=; [[ -n ${GF_ENGINE_HF_TOKEN-} ]] && keep=", Enter keeps the saved one"
-    read -r -s -p "  ? Hugging Face token (starts with hf_, Enter to skip$keep): " tok </dev/tty 2>/dev/null || die "No answer received (the input closed). Nothing was changed. Run the command again in a normal terminal."
+    { printf '%s' "  ? Hugging Face token (starts with hf_, Enter to skip$keep): " >/dev/tty; read -r -s tok </dev/tty; } 2>/dev/null || die "No answer received (the input closed). Nothing was changed. Run the command again in a normal terminal."
     echo
     if [[ -z $tok ]]; then info "No new token."
     elif [[ $tok =~ ^hf_[A-Za-z0-9]{10,}$ ]]; then save_conf GF_ENGINE_HF_TOKEN "$tok"; info "Token saved (mode 600)."

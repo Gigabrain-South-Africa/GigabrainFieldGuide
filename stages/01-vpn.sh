@@ -21,7 +21,10 @@ if [[ ${GF_MODE:-run} == run ]]; then
     info "People will connect to the VPN on this server's public address (the 'floating IP' in your cloud console)."
     info "It is NOT the address this server shows for itself (that is a private address like 10.x.x.x)."
     while true; do
-      ask GF_PUBLIC_IP "Public (floating) IP address of this server (shown in your cloud console)" "" '^[0-9.]+$' "Type four numbers separated by dots, exactly as shown in your cloud console."
+      # Hint: a public address that is set directly on one of this server's network cards (some clouds do this).
+      own_pub=$(ip -4 -o addr show scope global | awk '{split($4,a,"/"); print a[1]}' | while read -r i; do is_private_ip "$i" || echo "$i"; done | head -1)
+      [[ -n $own_pub ]] && info "This server has the public address $own_pub on one of its network cards. If your cloud console shows the same floating IP, press Enter."
+      ask GF_PUBLIC_IP "Public (floating) IP address of this server (shown in your cloud console)" "$own_pub" '^[0-9.]+$' "Type four numbers separated by dots, exactly as shown in your cloud console."
       if ! is_ipv4 "$GF_PUBLIC_IP"; then warn "'$GF_PUBLIC_IP' is not an IP address."; sed -i '/^GF_PUBLIC_IP=/d' "$GF_CONF"; unset GF_PUBLIC_IP; continue; fi
       if is_private_ip "$GF_PUBLIC_IP"; then
         warn "$GF_PUBLIC_IP is a private address, so people outside your network cannot reach it."
