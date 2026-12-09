@@ -14,14 +14,14 @@ if [[ ${GF_MODE:-run} == run ]]; then
   info "Everything after this step is done over an encrypted VPN. You have two choices:"
   info "  1 = set up a WireGuard VPN on this server now (recommended; takes 5 minutes)"
   info "  2 = I already have my own VPN that reaches this server"
-  ask GF_VPN_MODE "Type 1 or 2" "1" '^[12]$'
+  ask GF_VPN_MODE "Type 1 or 2 (not sure? press Enter for 1)" "1" '^[12]$' "Type 1 (set up WireGuard here) or 2 (I have my own VPN)."
 
   if [[ $GF_VPN_MODE == 1 ]]; then
     info ""
     info "People will connect to the VPN on this server's public address (the 'floating IP' in your cloud console)."
     info "It is NOT the address this server shows for itself (that is a private address like 10.x.x.x)."
     while true; do
-      ask GF_PUBLIC_IP "Public (floating) IP address of this server, e.g. 203.0.113.10" "" '^[0-9.]+$'
+      ask GF_PUBLIC_IP "Public (floating) IP address of this server, e.g. 203.0.113.10" "" '^[0-9.]+$' "Type four numbers with dots, e.g. 203.0.113.10 (from your cloud console)."
       if ! is_ipv4 "$GF_PUBLIC_IP"; then warn "'$GF_PUBLIC_IP' is not an IP address."; sed -i '/^GF_PUBLIC_IP=/d' "$GF_CONF"; unset GF_PUBLIC_IP; continue; fi
       if is_private_ip "$GF_PUBLIC_IP"; then
         warn "$GF_PUBLIC_IP is a private address, so people outside your network cannot reach it."
@@ -40,7 +40,7 @@ if [[ ${GF_MODE:-run} == run ]]; then
     run systemctl enable --now "wg-quick@$WG_IF"
     save_conf GF_VPN_CIDR "$WG_NET.0/24"
 
-    ask GF_VPN_FIRST_PERSON "A short name for YOUR VPN access, e.g. thandi-laptop" "" '^[a-z0-9][a-z0-9_-]{0,31}$'
+    ask GF_VPN_FIRST_PERSON "A short name for YOUR VPN access, e.g. thandi-laptop" "" '^[a-z0-9][a-z0-9_-]{0,31}$' "Use lower-case letters, digits and - only, no spaces, e.g. thandi-laptop."
     [[ -f $WG_DIR/clients/$GF_VPN_FIRST_PERSON.conf ]] || vpn_add "$GF_VPN_FIRST_PERSON"
     record_version wireguard-tools "$(wg --version | awk '{print $2}')"
   else
@@ -48,10 +48,28 @@ if [[ ${GF_MODE:-run} == run ]]; then
     info "Give the address range your VPN hands out to people, in CIDR form, e.g. 10.8.0.0/24."
     info "If unsure, connect to your VPN and look at your own VPN address: 10.8.0.5 usually means 10.8.0.0/24."
     while true; do
-      ask GF_VPN_CIDR "Your VPN address range (CIDR)" "" '^[0-9./]+$'
+      ask GF_VPN_CIDR "Your VPN address range (CIDR)" "" '^[0-9./]+$' "Type a range like 10.8.0.0/24."
       is_cidr "$GF_VPN_CIDR" && break
       warn "'$GF_VPN_CIDR' is not a valid range like 10.8.0.0/24."; sed -i '/^GF_VPN_CIDR=/d' "$GF_CONF"; unset GF_VPN_CIDR
     done
+  fi
+
+  if [[ $GF_VPN_MODE == 1 ]]; then
+    head1 "Connect to the VPN now (before the firewall goes on)"
+    info "Use one of the ways above to put the VPN file on your laptop or phone, and switch it on in WireGuard."
+    info "Then test from your own computer:  ping ${WG_NET}.1"
+    if vpn_any_handshake; then info "A VPN connection is already active. Good."
+    elif [[ $GF_NONINTERACTIVE != 1 ]]; then
+      while ! vpn_any_handshake; do
+        confirm "Is the VPN switched on in the WireGuard app? (y = check now, n = skip for now)" y || { warn "Skipped. Nobody has tested the VPN yet."; break; }
+        info "Waiting up to 60 seconds for your device to connect..."
+        for _ in $(seq 1 12); do vpn_any_handshake && break; sleep 5; done
+        if vpn_any_handshake; then info "Connected. The VPN works."; else
+          warn "No connection yet. Check: the app shows 'Active'; the Endpoint in the file is $GF_PUBLIC_IP:$WG_PORT;"
+          warn "UDP port $WG_PORT is allowed in your cloud's security group / firewall for this server."
+        fi
+      done
+    fi
   fi
 
   # ---- firewall: SSH only from the VPN (+ a private network the user names), never locking out this session
@@ -59,11 +77,11 @@ if [[ ${GF_MODE:-run} == run ]]; then
   def_extra=none
   if [[ -n $me ]] && is_private_ip "$me"; then def_extra=$(python3 -c "import ipaddress,sys;print(ipaddress.ip_network(sys.argv[1]+'/24',strict=False))" "$me"); fi
   info ""
-  info "SSH will be allowed only from the VPN ($GF_VPN_CIDR)."
+  info "SSH will be allowed only from the VPN ($GF_VPN_CIDR, the VPN's own private addresses)."
   info "You can also keep SSH open from one private network (for example your cloud's internal network),"
   info "so you can still get in if the VPN is down. Type 'none' to allow the VPN only."
   while true; do
-    ask GF_SSH_EXTRA_CIDR "Also allow SSH from this private network" "$def_extra" '^(none|[0-9./]+)$'
+    ask GF_SSH_EXTRA_CIDR "Also allow SSH from this private network" "$def_extra" '^(none|[0-9./]+)$' "Type a private range like 10.0.0.0/24, or none."
     [[ $GF_SSH_EXTRA_CIDR == none ]] && break
     if is_cidr "$GF_SSH_EXTRA_CIDR" && is_private_ip "${GF_SSH_EXTRA_CIDR%/*}"; then break; fi
     warn "Use a private range like 10.0.0.0/24, or 'none'. Public ranges are not allowed for SSH."
@@ -90,15 +108,7 @@ if [[ ${GF_MODE:-run} == run ]]; then
   [[ $GF_VPN_MODE == 1 ]] && run ufw allow "$WG_PORT/udp" comment 'gigafrost: WireGuard'
   [[ $GF_VPN_MODE == 1 ]] && run ufw allow in on "$WG_IF" comment 'gigafrost: anything over the VPN'
   run ufw --force enable
-
-  if [[ $GF_VPN_MODE == 1 ]]; then
-    head1 "Connect now"
-    info "Import the QR code or file above into the WireGuard app and switch it on."
-    info "Then test from your own computer:  ping ${WG_NET}.1     and later:  ssh <you>@${WG_NET}.1"
-    if [[ $GF_NONINTERACTIVE != 1 ]] && confirm "Have you switched the VPN on? (the check below waits up to 60 seconds)" y; then
-      for _ in $(seq 1 12); do vpn_any_handshake && break; sleep 5; done
-    fi
-  fi
+  info "Firewall is on: SSH only from the VPN${GF_SSH_EXTRA_CIDR:+ and $GF_SSH_EXTRA_CIDR}."
 fi
 
 head1 "Checking: vpn"

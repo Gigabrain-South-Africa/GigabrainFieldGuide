@@ -50,11 +50,17 @@ EOF
 vpn_show() {
   local f=$WG_DIR/clients/$1.conf
   [[ -f $f ]] || die "No VPN access called '$1'. See who has access: sudo ./gigafrost vpn list"
-  info "Phone: open the WireGuard app, tap +, 'Scan from QR code':"
+  info "VPN file for $1: $f"
+  info "Get it onto the device in ONE of these ways:"
+  info "  a) Laptop, easiest: run  sudo cat $f  in this window, copy the text, then in the"
+  info "     WireGuard app choose 'Add empty tunnel' (Windows/Mac), delete what is there, paste, Save, Activate."
+  info "  b) Laptop: copy the file with scp from YOUR computer, using the same address you logged in with:"
+  info "     sudo cp $f ~ && sudo chown \$SUDO_USER ~/$1.conf   (here), then on your laptop:"
+  info "     scp -i <your key> <you>@<server address>:$1.conf .   and 'Import tunnel(s) from file'."
+  info "  c) A one-time download link (needs the https step): sudo ./gigafrost vpn share $1"
+  info "  d) Phone: in the WireGuard app tap +, 'Scan from QR code', and scan this:"
   qrencode -t ansiutf8 < "$f"
-  info "Laptop: install WireGuard (wireguard.com/install), 'Import tunnel from file', choose:"
-  info "  $f   (copy it off the server with: scp <you>@<server>:$f .)"
-  info "Or send them a one-time link: sudo ./gigafrost vpn share $1"
+  info "(The QR code above is for phones. The file path is: $f)"
 }
 
 vpn_list() {

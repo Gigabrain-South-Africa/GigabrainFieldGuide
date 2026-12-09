@@ -70,11 +70,12 @@ if [[ ${GF_MODE:-run} == run ]]; then
   info "internet at your own web address over HTTPS. You provide: the address (URL), the DNS record and a"
   info "certificate with its private key. Nothing here buys or creates certificates for you."
   # Asked once and remembered; "sudo ./gigafrost setup https" asks again so it can be turned on later.
-  if [[ ${GF_EXPLICIT:-0} == 1 && ${GF_HTTPS-} == no ]]; then sed -i '/^GF_HTTPS=/d' "$GF_CONF"; unset GF_HTTPS; fi
-  ask GF_HTTPS "Set up a public HTTPS address now? Type yes or no" "no" '^(yes|no)$'
+  ask GF_HTTPS "Set up a public HTTPS address now? Type yes or no" "no" '^(yes|no)$' "Type yes or no."
   [[ $GF_HTTPS == yes ]] || skip_step "The API stays reachable over the VPN only."
 
-  ask GF_API_URL "Your API web address, e.g. https://api.example.com" "" '^https://[A-Za-z0-9.-]+\.[A-Za-z]{2,}/?$'
+  ask GF_API_URL "Your API web address, e.g. https://api.example.com" "" '^(https://)?[A-Za-z0-9.-]+\.[A-Za-z]{2,}/?$' "Type a web address like https://api.example.com (no path after the name)."
+  # Accept "api.example.com" or a trailing slash; store the normal form https://host
+  u=${GF_API_URL%/}; u=${u#https://}; [[ "https://${u,,}" != "$GF_API_URL" ]] && save_conf GF_API_URL "https://${u,,}"
   HOST=$(url_host "$GF_API_URL")
   if [[ -z ${GF_PUBLIC_IP-} ]]; then
     ask GF_PUBLIC_IP "Public (floating) IP address of this server" "" '^[0-9.]+$'
@@ -85,8 +86,8 @@ if [[ ${GF_MODE:-run} == run ]]; then
   head1 "Your certificate"
   info "Copy your certificate (full chain) and private key onto this server first, for example from your laptop:"
   info "  scp fullchain.pem privkey.pem <you>@<server>:/tmp/"
-  ask GF_TLS_CERT_SRC "Path to the certificate file on this server (PEM, full chain)" "/tmp/fullchain.pem" '^/'
-  ask GF_TLS_KEY_SRC  "Path to the private key file on this server (PEM)" "/tmp/privkey.pem" '^/'
+  ask GF_TLS_CERT_SRC "Path to the certificate file on this server (PEM, full chain)" "/tmp/fullchain.pem" '^/' "Type the full path, starting with /, e.g. /tmp/fullchain.pem"
+  ask GF_TLS_KEY_SRC  "Path to the private key file on this server (PEM)" "/tmp/privkey.pem" '^/' "Type the full path, starting with /, e.g. /tmp/privkey.pem"
   for f in "$GF_TLS_CERT_SRC" "$GF_TLS_KEY_SRC"; do
     [[ -r $f ]] || { sed -i '/^GF_TLS_CERT_SRC=/d;/^GF_TLS_KEY_SRC=/d' "$GF_CONF"; die "Cannot read $f. Copy the file to the server (see above) and run: sudo ./gigafrost setup https"; }
   done

@@ -32,7 +32,12 @@ else C_OK=; C_BAD=; C_WARN=; C_HEAD=; C_OFF=; fi
 info()  { printf '%s\n' "  $*"; }
 head1() { printf '\n%s== %s ==%s\n' "$C_HEAD" "$*" "$C_OFF"; }
 warn()  { printf '%s! %s%s\n' "$C_WARN" "$*" "$C_OFF" >&2; }
-die()   { printf '%sx %s%s\n' "$C_BAD" "$*" "$C_OFF" >&2; exit 1; }
+die()   {
+  printf '%sx %s%s\n' "$C_BAD" "$*" "$C_OFF" >&2
+  # Inside a step: tell people how to change a saved answer (guided mode reuses answers).
+  [[ -n ${STEP-} && ${GF_MODE:-run} == run ]] && printf '  To change any answer you gave, run: sudo ./gigafrost setup %s\n' "$STEP" >&2
+  exit 1
+}
 
 require_root() { [[ $EUID -eq 0 ]] || die "Run with sudo: sudo $0 $*"; }
 
@@ -67,22 +72,29 @@ save_conf() {  # save_conf KEY VALUE
   printf -v "$k" '%s' "$v"; export "${k?}"
 }
 
-# ask KEY "Question" DEFAULT [regex]
-# Uses an existing value (env or config) without prompting; in non-interactive mode uses the default.
+# ask KEY "Question" DEFAULT [regex] [hint shown when the answer is not valid]
+# Guided/continue mode reuses a saved answer without asking. "setup <step>" (GF_EXPLICIT=1) asks again
+# with the saved answer as the suggestion, so a wrong answer can always be corrected by re-running the step.
 ask() {
-  local k=$1 q=$2 def=${3-} re=${4-} ans
-  if [[ -n ${!k-} ]]; then info "$q -> ${!k} (from config)"; return 0; fi
+  local k=$1 q=$2 def=${3-} re=${4-} hint=${5-} ans tries=0
+  if [[ -n ${!k-} ]]; then
+    if [[ ${GF_EXPLICIT:-0} != 1 || $GF_NONINTERACTIVE == 1 ]]; then info "$q -> ${!k} (saved answer)"; return 0; fi
+    def=${!k}
+  fi
   if [[ $GF_NONINTERACTIVE == 1 ]]; then
     [[ -n $def ]] || die "$k is required in $GF_CONF (non-interactive mode): $q"
     save_conf "$k" "$def"; info "$q -> $def (default)"; return 0
   fi
   while true; do
-    read -r -p "  ? $q [${def}]: " ans </dev/tty || die "No answer received (the input closed). Nothing was changed by this question. Run the command again in a normal terminal."
+    if [[ -n $def ]]; then read -r -p "  ? $q [press Enter for: $def]: " ans </dev/tty 2>/dev/null || die "No answer received (the input closed). Nothing was changed by this question. Run the command again in a normal terminal."
+    else read -r -p "  ? $q: " ans </dev/tty 2>/dev/null || die "No answer received (the input closed). Nothing was changed by this question. Run the command again in a normal terminal."; fi
     ans=$(xargs <<<"$ans" 2>/dev/null || echo "$ans")   # trim spaces around the answer
     ans=${ans:-$def}
-    [[ -z $ans ]] && { warn "This question needs an answer."; continue; }
-    if [[ -z $re || $ans =~ $re ]]; then save_conf "$k" "$ans"; return 0; fi
-    warn "'$ans' is not valid here, try again."
+    if [[ -n $ans ]] && [[ -z $re || $ans =~ $re ]]; then save_conf "$k" "$ans"; return 0; fi
+    tries=$((tries+1))
+    [[ $tries -ge 3 ]] && die "Stopped after 3 tries. Nothing was changed by this question. Run the step again when you have the answer."
+    if [[ -z $ans ]]; then warn "This question has no default: type an answer, then press Enter."
+    else warn "'$ans' is not valid here.${hint:+ $hint}"; fi
   done
 }
 
@@ -91,7 +103,7 @@ confirm() {
   local q=$1 def=${2:-y} ans
   if [[ $GF_NONINTERACTIVE == 1 ]]; then [[ $def == y ]]; return; fi
   while true; do
-    read -r -p "  ? $q [$( [[ $def == y ]] && echo Y/n || echo y/N )]: " ans </dev/tty || die "No answer received (the input closed). Nothing more was changed. Run the command again in a normal terminal."
+    read -r -p "  ? $q [$( [[ $def == y ]] && echo Y/n || echo y/N )]: " ans </dev/tty 2>/dev/null || die "No answer received (the input closed). Nothing more was changed. Run the command again in a normal terminal."
     ans=${ans:-$def}
     case ${ans,,} in y|yes) return 0 ;; n|no) return 1 ;; *) warn "Please type y or n." ;; esac
   done
