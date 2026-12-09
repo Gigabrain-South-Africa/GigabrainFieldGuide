@@ -66,6 +66,7 @@ body{margin:0;font-family:var(--font);color:var(--graphite);-webkit-font-smoothi
 .toc .ti .no{font-weight:700;color:var(--flame);font-size:.72rem;letter-spacing:.06em;flex:0 0 9mm}
 .toc .ti.sub{padding:1.6mm 0 1.6mm 13mm;font-size:.8rem;font-weight:500;color:var(--slate);border-top:1px dashed var(--hairline)}
 h2{break-before:page;display:flex;align-items:baseline;gap:12px;border-top:2px solid var(--raven);padding-top:3.2mm;margin:0 0 6mm;font-size:1.55rem;font-weight:700;color:var(--raven);letter-spacing:-.015em;line-height:1.2}
+h2#quick-start{break-before:auto;margin-top:12mm}
 h2 .en{font-size:.62rem;font-weight:700;color:var(--flame);letter-spacing:.16em;text-transform:uppercase;white-space:nowrap}
 h3{font-size:1.12rem;font-weight:700;color:var(--raven);margin:8mm 0 3mm;padding-top:2.6mm;border-top:1px solid var(--hairline);position:relative;break-after:avoid;letter-spacing:-.01em}
 h3::before{content:"";position:absolute;top:-1px;left:0;width:22px;height:2px;background:var(--flame)}
@@ -128,6 +129,26 @@ def build_html():
     first_h2 = next(i for i, l in enumerate(lines) if l.startswith("## "))
     intro_md = "\n".join(l for l in lines[1:first_h2] if not l.startswith("**Version:**") and l.strip() != "---")
     body_md = "\n".join(lines[first_h2:])
+
+    # The PDF follows the GitHub home page: its "Agentic setup" and "Quick start" come first (taken from
+    # README.md, so they cannot drift), then the field guide as reference. The guide's own section 2 (log in,
+    # get the tool) is covered by the Quick start and left out; the guide's sections are renumbered after it.
+    readme = (DOCS.parent / "README.md").read_text()
+    qs = readme[readme.index("## Agentic setup"):readme.index("---\n\n## More information")]
+    offline = re.search(r"### No internet on the server\n(.*?)(?=\n### |\Z)", readme, re.S)
+    if offline: qs += "\n### No internet on the server\n" + offline.group(1).strip() + "\n"
+    qs = re.sub(r"\[([^\]]+)\]\((?!https?:)[^)]*\)", r"\1", qs)          # repo-relative links -> plain text
+    qs = qs.replace("are in the field guide (PDF).", "are in the reference sections that follow (sections 3 to 9).")
+    qs = qs.replace("in the field guide's If something goes wrong table", "in the If something goes wrong table (section 7)")
+    qs = qs.replace("## Agentic setup", "## 1. Agentic setup").replace("## Quick start", "## 2. Quick start")
+    sections = re.split(r"(?m)^(?=## \d+\. )", body_md)
+    kept, n = [], 2
+    for s in sections:
+        m = re.match(r"## (\d+)\. (.*)", s)
+        if not m: kept.append(s); continue
+        if m.group(2).startswith("Log in and get the setup tool"): continue
+        n += 1; kept.append(f"## {n}. {m.group(2)}" + s[m.end():])
+    body_md = qs + "\n" + "".join(kept)
 
     # "**Done when** ..." paragraphs become green check panels.
     body_md = re.sub(r"(?m)^\*\*Done when\*\*(.*)$", lambda m: f'<div class="done-when" markdown="1">\n\n**Done when**{m.group(1)}\n\n</div>', body_md)
