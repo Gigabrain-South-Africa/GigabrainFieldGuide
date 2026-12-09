@@ -97,6 +97,31 @@ curl https://<address>/v1/chat/completions -H "Authorization: Bearer <your API k
   -d '{"model":"qwen3.8-27b","messages":[{"role":"user","content":"Hello"}],"max_tokens":2000}'
 ```
 
+### Admin password: see it or change it
+
+You need SSH access to the server (with `sudo`) for both. Run them in the tool folder (`cd ~/GigabrainFieldGuide`).
+
+**Forgot it?** Show the current password:
+
+```
+sudo grep ^GF_ADMIN_PASSWORD= /etc/gigafrost/gigafrost.env
+```
+
+The password is everything after the `=` sign.
+
+**Change it:**
+
+```
+sudo ./gigafrost setup gateway
+```
+
+1. Press Enter to keep the admin user name.
+2. Answer `y` to **Change the admin password?**
+3. Type the new password twice (16+ characters, a capital, a number and a symbol; it is not shown while you type).
+4. Put it in your password manager, then type `saved`.
+
+The gateway restarts with the new password in about a minute. Nothing else changes: API keys, settings and the engine stay as they are.
+
 Done when `sudo ./gigafrost verify all` shows no FAIL. Stuck? Every message the tool prints is in the field guide's [If something goes wrong](docs/field-guide.md#6-if-something-goes-wrong) table.
 
 ---
