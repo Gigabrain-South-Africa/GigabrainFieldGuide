@@ -38,7 +38,14 @@ password_problems() {  # password_problems PASSWORD -> prints one line per probl
 ask_admin_password() {
   local p1 p2 probs tries=0
   if [[ $GF_NONINTERACTIVE == 1 ]]; then
-    [[ -n ${GF_ADMIN_PASSWORD-} ]] || die "GF_ADMIN_PASSWORD is required in $GF_CONF (non-interactive mode)."
+    if [[ -z ${GF_ADMIN_PASSWORD-} ]]; then
+      # Agent/unattended install: generate a strong password, store it root-only, never print it.
+      local gen; gen="Gf-$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 24)-$(( RANDOM % 90 + 10 ))!"
+      save_conf GF_ADMIN_PASSWORD "$gen"
+      info "Generated a strong admin password and stored it in $GF_CONF (root only). It is not shown here."
+      info "To see it: sudo grep ^GF_ADMIN_PASSWORD= $GF_CONF   To choose your own: sudo ./gigafrost setup gateway (in a normal terminal)."
+      return 0
+    fi
     probs=$(password_problems "$GF_ADMIN_PASSWORD")
     [[ -z $probs ]] || die "GF_ADMIN_PASSWORD in $GF_CONF is too weak: ${probs//$'\n'/; }"
     return 0
@@ -76,8 +83,14 @@ ensure_secret() {
 engine_model_name() {
   [[ -f $GF_ETC/engine.env ]] && { set -a; source "$GF_ETC/engine.env"; set +a; }
   if [[ -n ${GF_ENGINE_MODEL_NAME-} ]]; then echo "$GF_ENGINE_MODEL_NAME"; return 0; fi
-  docker run --rm --network "$GF_GATEWAY_BACKEND_NET" --entrypoint wget "$GF_GATEWAY_IMAGE_REF" \
-    -qO- -T 10 "$GF_ENGINE_URL/v1/models" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"][0]["id"])'
+  local i name
+  for i in 1 2 3 4 5 6; do   # the engine may still be starting: try for about 30 s
+    name=$(docker run --rm --network "$GF_GATEWAY_BACKEND_NET" --entrypoint wget "$GF_GATEWAY_IMAGE_REF" \
+      -qO- -T 10 "$GF_ENGINE_URL/v1/models" 2>/dev/null \
+      | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"][0]["id"])' 2>/dev/null) && [[ -n $name ]] && { echo "$name"; return 0; }
+    sleep 5
+  done
+  return 1
 }
 
 # ---- files ---------------------------------------------------------------------------------
