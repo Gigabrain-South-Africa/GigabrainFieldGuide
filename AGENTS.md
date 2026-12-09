@@ -1,8 +1,28 @@
 # AGENTS.md · Agentic deployment of the Giga Frost stack
 
-This file is for an AI agent (Claude Code, Codex, Qwen Code or similar) that deploys this repository on a server. A human operator gives you SSH access and a few answers. You drive the setup tool and stop for the human only at the points listed under **Human checkpoints**.
+This file is for an AI agent (Claude Code, Codex, Qwen Code or similar). A person has asked you to set up their GPU server with this repository, probably with one short sentence pointing here. **Everything you need is in this file.** You learn the server details by asking the person (section 0), then you drive the setup tool, `./gigafrost`, and stop for the person only at the points listed under **Human checkpoints** (section 5).
 
-The human guide is [docs/field-guide.md](docs/field-guide.md). Both guides describe the same tool, `./gigafrost`, so the commands and checks are identical.
+The human guide is [docs/field-guide.md](docs/field-guide.md). Both describe the same tool, so the commands and checks are identical.
+
+## 0. Start here: ask the person
+
+You start with no details. That is expected: **do not refuse and do not guess.** Send the person ONE message with the questions below, numbered, each with its short explanation, and wait for the answers. Use the defaults for anything they leave blank. Never invent values, never use example values from this file, and never auto-detect the floating IP.
+
+1. **How do I reach the server?** The SSH command you use to log in, e.g. `ssh -i <key file> ubuntu@<address>`. (If you are already running on the server itself, say so.)
+2. **The server's floating (public) IP**, as shown in your cloud console. The VPN uses it.
+3. **Which private network should keep SSH access** once the firewall is on, as a backup if the VPN is down. Default: the private /24 your SSH session comes from (you can work this out after connecting; confirm it with the person).
+4. **A short name for the first VPN user** (lower-case, digits, dashes). Default: `admin-laptop`.
+5. **Engine and model:** `vllm` or `sglang`, and `27b` (Qwen3.8-27B) or `qwen4` (Qwen4-35B-A3B). Default: `vllm` + `27b`. (`sglang` + `qwen4` does not run on L40S.)
+6. **Which two GPU cards** to use. Default: `0,1`.
+7. **Public HTTPS address?** `no` (default) = the API and admin console are at `https://10.66.0.1`, reachable over the VPN only. `yes` = your own web address: then give the address, confirm its DNS A record points at the floating IP, and copy the certificate (full chain) and private key to the server as `/tmp/fullchain.pem` and `/tmp/privkey.pem`.
+8. **May the server reboot** when a step needs it (new kernel, NVIDIA driver)? Default: ask me each time.
+
+When you have the answers:
+
+- Test the SSH command once. If it fails, tell the person the exact error and ask for a corrected command. Do not continue without working SSH.
+- Get the tool on the server (public, no token needed):
+  `mkdir -p ~/GigabrainFieldGuide && curl -fsSL https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C ~/GigabrainFieldGuide`
+- Map the answers to the variables in section 3 and follow section 4.
 
 ## 1. Goal and definition of done
 
@@ -37,7 +57,7 @@ Report the output of `verify all` to the human as evidence. Never claim done fro
 | `GF_HOSTNAME` | preflight | Server host name | current name |
 | `GF_MODELS_DIR` | preflight | Where model files go | `/opt/models` |
 | `GF_VPN_MODE` | vpn | `1` = WireGuard set up here, `2` = customer's own VPN | `1` |
-| `GF_PUBLIC_IP` | vpn, https | Floating (public) IP. **Ask the human**; never auto-detect it (outbound IP often differs) | `203.0.113.10` |
+| `GF_PUBLIC_IP` | vpn, https | Floating (public) IP. **Ask the person** (question 2); never auto-detect it (the outbound IP often differs) | (no default) |
 | `GF_VPN_FIRST_PERSON` | vpn | Name of the first VPN user (mode 1) | `ops-laptop` |
 | `GF_VPN_CIDR` | vpn | Customer VPN range (mode 2 only) | `10.8.0.0/24` |
 | `GF_SSH_EXTRA_CIDR` | vpn | Private network that may still SSH in, or `none` | your session's /24 |
@@ -55,10 +75,12 @@ Report the output of `verify all` to the human as evidence. Never claim done fro
 ## 4. Procedure
 
 ```bash
-# 0. On the server, as a sudo user: get the tool (public, no token), then work in its folder
-mkdir -p ~/GigabrainFieldGuide && curl -fsSL https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C ~/GigabrainFieldGuide
+# 0. On the server, as a sudo user, in the tool folder (downloaded in section 0)
 cd ~/GigabrainFieldGuide
-export GF_NONINTERACTIVE=1 GF_PUBLIC_IP=<from human> GF_VPN_FIRST_PERSON=<name> GF_SSH_EXTRA_CIDR=<your /24>
+# Fill these from the person's answers in section 0 (2, 4, 3, 6, 5, 7, 8):
+export GF_NONINTERACTIVE=1 GF_PUBLIC_IP=... GF_VPN_FIRST_PERSON=... GF_SSH_EXTRA_CIDR=... GF_ENGINE_GPUS=... \
+       GF_ENGINE_NAME=... GF_ENGINE_MODEL_KEY=... GF_ENGINE_MODELS=<same as GF_ENGINE_MODEL_KEY> GF_HTTPS=... GF_AUTO_REBOOT=...
+# only if GF_HTTPS=yes: GF_API_URL=https://... GF_TLS_CERT_SRC=/tmp/fullchain.pem GF_TLS_KEY_SRC=/tmp/privkey.pem
 sudo -E ./gigafrost progress
 
 # 1. Run the next step, repeat until progress shows everything done
@@ -90,7 +112,7 @@ Use `sudo -E` so your exported answers reach the tool. Once a step has run, its 
 
 | When | Ask for |
 |---|---|
-| Before `vpn` | The floating IP. Which private network should keep SSH access |
+| Before `vpn` | Nothing new if section 0 was answered. Confirm the private SSH network before the firewall goes on |
 | `vpn` step, guided WireGuard | Optional: a person to import the VPN file and confirm it connects (`sudo cat /etc/gigafrost/vpn/clients/<name>.conf`) |
 | Before `preflight` and `driver` | Permission for the server to reboot (non-interactive mode reboots automatically) |
 | `gateway` cannot get the image | The image is public (`ghcr.io/gigabrain-south-africa/giga-frost`): the server needs outbound HTTPS to ghcr.io and pkg-containers.githubusercontent.com. If that is blocked, ask for the image file `giga-frost-<version>.tar` copied to `/tmp` |

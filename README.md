@@ -22,35 +22,13 @@ Models served: **Qwen3.8-27B (FP8)** and **Qwen4-35B-A3B (FP8)**, both Apache-2.
 
 ## Agentic setup
 
-Let an AI agent (Claude Code, Codex, Qwen Code or similar) run the whole setup for you. The agent needs a terminal that can SSH to the server. Fill in the values in angle brackets, then paste the prompt into your agent:
+Let an AI agent (Claude Code, Codex, Qwen Code or similar) run the whole setup. Give it a terminal that can reach your server, then paste this one line:
 
 ```text
-Set up my GPU server as a private AI endpoint using the Gigabrain Field Guide.
-
-Instructions: https://raw.githubusercontent.com/Gigabrain-South-Africa/GigabrainFieldGuide/main/AGENTS.md
-Read that file first and follow it exactly. Drive the setup only through the ./gigafrost tool.
-
-Server access:
-- SSH: ssh -i <path to key, e.g. ~/keys/mykey.pem> <user, e.g. ubuntu>@<server address>
-- Floating (public) IP of the server: <e.g. 203.0.113.10>
-- Private network that must keep SSH access after the firewall goes on: <e.g. 10.0.0.0/24>
-
-My answers:
-- First VPN user name: <e.g. ops-laptop>
-- Engine: <vllm or sglang>   Model: <27b or qwen4>   GPU cards: <e.g. 0,1>
-- Public HTTPS address: <no, OR yes: https://api.example.com>
-  If yes, the DNS A record points at the floating IP, and I have copied the certificate
-  and key to /tmp/fullchain.pem and /tmp/privkey.pem on the server.
-- The server may reboot when the tool needs it: <yes or no>
-
-Rules:
-- Stop and ask me before anything the instructions list as a human checkpoint.
-- Never print, log or repeat passwords, API keys, tokens or private keys.
-- When done, show me the output of: sudo ./gigafrost verify all
-  and tell me the address of the admin console and how to find the admin password.
+Set up my GPU server with the Gigabrain Field Guide: read https://raw.githubusercontent.com/Gigabrain-South-Africa/GigabrainFieldGuide/main/AGENTS.md and follow it exactly.
 ```
 
-The agent stops and asks you when it needs something only you can do, such as connecting the VPN app on your laptop. The admin password is generated on the server and never shown in the chat: read it there with `sudo grep GF_ADMIN_PASSWORD /etc/gigafrost/gigafrost.env`, or set your own with `sudo ./gigafrost setup gateway`.
+The agent first asks you a short list of questions (how to log in to the server, its floating IP, engine and model, public address or VPN only, reboots), then runs every step and shows you the final `verify all` result. The admin password is never shown in the chat: read it on the server with `sudo grep GF_ADMIN_PASSWORD /etc/gigafrost/gigafrost.env`, or set your own with `sudo ./gigafrost setup gateway`.
 
 ## Quick start
 
@@ -88,7 +66,7 @@ sudo ./gigafrost
 | # | Step | What it does | Time | Questions |
 |---|------|--------------|------|-----------|
 | 0 | `preflight` | Check the server and update the OS | ~10 min, may reboot once | Host name for this server; Where should model weights live (needs ~100 GB per two models) |
-| 1 | `vpn` | Set up the admin VPN (always required) | ~5 min | Type 1 or 2 (not sure? press Enter for 1); Public (floating) IP address of this server, e.g. 203.0.113.10; A short name for YOUR VPN access, e.g. thandi-laptop; Your VPN address range (CIDR); Also allow SSH from this private network |
+| 1 | `vpn` | Set up the admin VPN (always required) | ~5 min | Type 1 or 2 (not sure? press Enter for 1); Public (floating) IP address of this server (shown in your cloud console); A short name for YOUR VPN access, e.g. thandi-laptop; Your VPN address range (CIDR); Also allow SSH from this private network |
 | 2 | `driver` | Install the NVIDIA driver | ~5 min + 1 reboot | none |
 | 3 | `docker` | Install Docker with GPU support | ~3 min | none |
 | 4 | `gpu-link` | Choose the GPU pair and test the link between them | ~3 min (+ about 10 min the first time, to download the engine image) | Which two GPU cards should serve the model (card numbers, comma between)? |

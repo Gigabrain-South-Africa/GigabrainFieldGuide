@@ -21,7 +21,7 @@ if [[ ${GF_MODE:-run} == run ]]; then
     info "People will connect to the VPN on this server's public address (the 'floating IP' in your cloud console)."
     info "It is NOT the address this server shows for itself (that is a private address like 10.x.x.x)."
     while true; do
-      ask GF_PUBLIC_IP "Public (floating) IP address of this server, e.g. 203.0.113.10" "" '^[0-9.]+$' "Type four numbers with dots, e.g. 203.0.113.10 (from your cloud console)."
+      ask GF_PUBLIC_IP "Public (floating) IP address of this server (shown in your cloud console)" "" '^[0-9.]+$' "Type four numbers separated by dots, exactly as shown in your cloud console."
       if ! is_ipv4 "$GF_PUBLIC_IP"; then warn "'$GF_PUBLIC_IP' is not an IP address."; sed -i '/^GF_PUBLIC_IP=/d' "$GF_CONF"; unset GF_PUBLIC_IP; continue; fi
       if is_private_ip "$GF_PUBLIC_IP"; then
         warn "$GF_PUBLIC_IP is a private address, so people outside your network cannot reach it."
