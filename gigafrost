@@ -12,6 +12,7 @@
 #   sudo ./gigafrost vpn share <name> one-time download link for that person (24 h)
 #   sudo ./gigafrost vpn list|show <name>|remove <name>
 #   sudo ./gigafrost steps            list every step with what it does and how long it takes
+#   sudo ./gigafrost agent set|run    for AI agents (see AGENTS.md)
 #   sudo ./gigafrost help             this text
 #
 # Steps can be named (driver) or numbered (1). Answers to questions are kept in
@@ -84,6 +85,14 @@ case $cmd in
       rc=0; for f in $(step_files); do stage_passed "$(step_name "$f")" && { do_step "$f" check || rc=1; }; done; exit $rc
     else f=$(resolve "$1") || exit 1; do_step "$f" check; fi ;;
   steps) show_steps ;;
+  agent)
+    source "$GF_ROOT/lib/agent.sh"
+    sub=${1-}; shift || true
+    case $sub in
+      set) agent_set "$@" ;;
+      run) agent_run ;;
+      *) die "Use: sudo ./gigafrost agent set KEY=value ...   or   sudo ./gigafrost agent run" ;;
+    esac ;;
   vpn)
     source "$GF_ROOT/lib/vpn.sh"
     [[ -f /etc/wireguard/wg-gf.conf ]] || die "The WireGuard VPN is not set up on this server. Run: sudo ./gigafrost setup vpn"
@@ -93,6 +102,6 @@ case $cmd in
       list) vpn_list ;;
       *) die "Unknown vpn command '$sub'. Use: add, share, show, list, remove" ;;
     esac ;;
-  help|-h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
-  *) warn "Unknown command '$cmd'."; sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  help|-h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) warn "Unknown command '$cmd'."; sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

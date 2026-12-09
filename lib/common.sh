@@ -35,7 +35,7 @@ warn()  { printf '%s! %s%s\n' "$C_WARN" "$*" "$C_OFF" >&2; }
 die()   {
   printf '%sx %s%s\n' "$C_BAD" "$*" "$C_OFF" >&2
   # Inside a step: tell people how to change a saved answer (guided mode reuses answers).
-  [[ -n ${STEP-} && ${GF_MODE:-run} == run && -z ${GF_NO_ANSWER_HINT-} ]] && printf '  To change any answer you gave, run: sudo ./gigafrost setup %s\n' "$STEP" >&2
+  [[ -n ${STEP-} && ${GF_MODE:-run} == run && -z ${GF_NO_ANSWER_HINT-} && ${GF_AGENT-} != 1 ]] && printf '  To change any answer you gave, run: sudo ./gigafrost setup %s\n' "$STEP" >&2
   exit 1
 }
 
@@ -168,7 +168,12 @@ reboot_if_needed() {
   local s=$1 why=$2
   head1 "Reboot needed: $why"
   info "After the reboot, log in again and carry on with: sudo ./gigafrost continue"
-  if [[ $GF_AUTO_REBOOT == 1 ]] || confirm "Reboot now?" y; then run systemctl reboot; exit 0
+  if [[ ${GF_AGENT-} == 1 && $GF_AUTO_REBOOT != 1 ]]; then
+    die "Human checkpoint: the server must reboot ($why). Ask the person if it may reboot now. If yes: sudo ./gigafrost agent set GF_AUTO_REBOOT=yes && sudo ./gigafrost agent run"
+  fi
+  if [[ $GF_AUTO_REBOOT == 1 ]] || confirm "Reboot now?" y; then
+    [[ ${GF_AGENT-} == 1 ]] && echo "AGENT-REBOOTING: the server restarts now. Wait 2 minutes, reconnect, run: sudo ./gigafrost agent run"
+    run systemctl reboot; sleep 600; exit 0     # wait for the shutdown: never run on into the next step
   else die "Reboot when you are ready (sudo reboot), then carry on with: sudo ./gigafrost continue"; fi
 }
 
@@ -185,6 +190,7 @@ ip_in_cidr() { python3 -c "import ipaddress,sys;sys.exit(0 if ipaddress.ip_addre
 # sudo removes SSH_CLIENT from the environment, so walk up the process tree and read it
 # from the first ancestor that still has it.
 ssh_client_ip() {
+  [[ -n ${GF_SSH_CLIENT_IP-} ]] && { echo "$GF_SSH_CLIENT_IP"; return 0; }   # set by "agent run" for its background unit
   local p=$$ c
   while [[ $p -gt 1 ]]; do
     c=$(tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | sed -n 's/^SSH_CONNECTION=//p;s/^SSH_CLIENT=//p' | head -1)

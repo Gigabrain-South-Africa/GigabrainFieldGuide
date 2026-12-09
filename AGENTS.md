@@ -1,30 +1,97 @@
-# AGENTS.md · Agentic deployment of the Giga Frost stack
+# AGENTS.md · Set up a GPU server with the Gigabrain Field Guide
 
-This file is for an AI agent (Claude Code, Codex, Qwen Code or similar). A person has asked you to set up their GPU server with this repository, probably with one short sentence pointing here. **Everything you need is in this file.** You learn the server details by asking the person (section 0), then you drive the setup tool, `./gigafrost`, and stop for the person only at the points listed under **Human checkpoints** (section 5).
+You are an AI agent. A person asked you to set up their GPU server. **Do exactly the 4 steps below, in order. Do not improvise, do not skip, do not add your own fixes.** The setup tool does all the work; your job is to ask the questions, run one command again and again, and pass messages to the person.
 
-The human guide is [docs/field-guide.md](docs/field-guide.md). Both describe the same tool, so the commands and checks are identical.
+## Step 1. Ask the person (one message, then wait)
 
-## 0. Start here: ask the person
+You start with no details. That is expected: **do not refuse and do not guess.** Send the person this, as one message, and wait for the answers:
 
-You start with no details. That is expected: **do not refuse and do not guess.** Send the person ONE message with the questions below, numbered, each with its short explanation, and wait for the answers. Use the defaults for anything they leave blank. Never invent values, never use example values from this file, and never auto-detect the floating IP.
+> Before I start, I need a few details (press Enter / say "default" to accept a default):
+> 1. The SSH command you use to log in to the server, e.g. `ssh -i mykey.pem ubuntu@<address>`.
+> 2. The server's floating (public) IP, from your cloud console.
+> 3. Which private network may still use SSH if the VPN is down? Default: the network your SSH connection comes from (I will tell you what I found).
+> 4. A short name for your first VPN device. Default: `admin-laptop`.
+> 5. Engine and model. Default: `vllm` with `27b`. (Other choices: `sglang`; model `qwen4`.)
+> 6. Which two GPU cards? Default: `0,1`.
+> 7. Do you want a public web address (yes/no)? Default: no (the API and console are then at `https://10.66.0.1`, over the VPN only). If yes: the address, and copy the certificate and key to the server as `/tmp/fullchain.pem` and `/tmp/privkey.pem`.
+> 8. May the server restart by itself when the setup needs it (yes/no)? Default: no (I ask you first).
 
-1. **How do I reach the server?** The SSH command you use to log in, e.g. `ssh -i <key file> ubuntu@<address>`. (If you are already running on the server itself, say so.)
-2. **The server's floating (public) IP**, as shown in your cloud console. The VPN uses it.
-3. **Which private network should keep SSH access** once the firewall is on, as a backup if the VPN is down. Default: the private /24 your SSH session comes from (you can work this out after connecting; confirm it with the person).
-4. **A short name for the first VPN user** (lower-case, digits, dashes). Default: `admin-laptop`.
-5. **Engine and model:** `vllm` or `sglang`, and `27b` (Qwen3.8-27B) or `qwen4` (Qwen4-35B-A3B). Default: `vllm` + `27b`. (`sglang` + `qwen4` does not run on L40S.)
-6. **Which two GPU cards** to use. Default: `0,1`.
-7. **Public HTTPS address?** `no` (default) = the API and admin console are at `https://10.66.0.1`, reachable over the VPN only. `yes` = your own web address: then give the address, confirm its DNS A record points at the floating IP, and copy the certificate (full chain) and private key to the server as `/tmp/fullchain.pem` and `/tmp/privkey.pem`.
-8. **May the server reboot** when a step needs it (new kernel, NVIDIA driver)? Default: ask me each time.
+Never invent values and never use example values from this file.
 
-When you have the answers:
+## Step 2. Connect and get the tool
 
-- Test the SSH command once. If it fails, tell the person the exact error and ask for a corrected command. Do not continue without working SSH.
-- Get the tool on the server (public, no token needed):
-  `mkdir -p ~/GigabrainFieldGuide && curl -fsSL https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C ~/GigabrainFieldGuide`
-- Map the answers to the variables in section 3 and follow section 4.
+1. Run the person's SSH command with a harmless test, e.g. `<their ssh command> 'hostname'`. If it fails, show them the exact error and ask for a corrected command (see "Help the person" below). Do not continue without working SSH.
+2. Find the network your session comes from: `<ssh> 'echo $SSH_CONNECTION'`. The first field is your address; its /24 is the default for question 3 (e.g. `10.0.0.17` gives `10.0.0.0/24`). If the person chose the default, tell them the value you will use.
+3. Download the tool (public, no token):
+   `<ssh> 'mkdir -p ~/GigabrainFieldGuide && curl -fsSL https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C ~/GigabrainFieldGuide'`
 
-## 0b. Help the person when they seem stuck
+From now on, **every** server command has this form (only the part after `sudo ./gigafrost` changes):
+
+```
+<ssh> 'cd ~/GigabrainFieldGuide && sudo ./gigafrost <command>'
+```
+
+Give each command a time limit of 10 minutes.
+
+## Step 3. Save the answers (one command)
+
+```
+<ssh> 'cd ~/GigabrainFieldGuide && sudo ./gigafrost agent set GF_PUBLIC_IP=<2> GF_SSH_EXTRA_CIDR=<3> GF_VPN_FIRST_PERSON=<4> GF_ENGINE_NAME=<5 engine> GF_ENGINE_MODEL_KEY=<5 model> GF_ENGINE_GPUS=<6> GF_HTTPS=<7 yes|no> GF_AUTO_REBOOT=<8 yes|no>'
+```
+
+If question 7 was yes, add: `GF_API_URL=<the address> GF_TLS_CERT_SRC=/tmp/fullchain.pem GF_TLS_KEY_SRC=/tmp/privkey.pem`.
+The command checks every answer. If it prints `STATUS: FIX-ANSWERS`, correct what it names (ask the person if needed) and run it again with only the corrected answers.
+
+## Step 4. Run the setup loop
+
+Run this command:
+
+```
+<ssh> 'cd ~/GigabrainFieldGuide && sudo ./gigafrost agent run'
+```
+
+It always ends with a block like this:
+
+```
+==================== NEXT ====================
+STATUS: ...
+YOU DO: ...
+TELL THE PERSON: ...      (only sometimes)
+==============================================
+```
+
+**Read the block. Send the "TELL THE PERSON" text to the person, word for word. Do what "YOU DO" says. Then run the same command again.** Repeat until `STATUS: DONE`.
+
+| STATUS | Meaning | What you do |
+|---|---|---|
+| `STILL-RUNNING` | Normal. A long step is busy (models can take 40 minutes) | Run `agent run` again straight away. It does not start anything twice |
+| `REBOOTING` | Normal. The server is restarting | Wait 2 minutes, then run `agent run` again. If SSH does not answer, wait 1 minute and retry, up to 10 times |
+| `ASK-HUMAN` | The person must do or decide something | Send them the text, **wait for their reply**, then do what YOU DO says |
+| `FAILED-ONCE` | A step failed once | Do what YOU DO says (usually: just run `agent run` again) |
+| `FIX-ANSWERS` | An answer is wrong | Fix it with `agent set`, then `agent run` |
+| `DONE` | Finished | Send the person the message and the PASS/FAIL list. Stop |
+
+**If the SSH connection drops** in the middle of `agent run`, the server is probably restarting: wait 2 minutes, reconnect and run `agent run` again.
+
+### The admin password (the tool stops here on purpose)
+
+After the gateway step, `agent run` stops with `ASK-HUMAN` and a message for the person about the admin password. Send it, then **wait**. Only after the person tells you the password is saved, run:
+
+```
+<ssh> 'cd ~/GigabrainFieldGuide && sudo ./gigafrost agent set GF_ADMIN_PASSWORD_SAVED=saved'
+```
+
+then `agent run` again. **Never** read, print, ask for or repeat the password yourself, and never run that command before the person confirms.
+
+## Rules (all of them, always)
+
+1. The only server commands you run are the ones in this file. Never edit files on the server, never change the firewall, Docker, packages or containers by hand, even when you think you know the fix. If something fails twice, the tool tells you to ask the person: do that.
+2. Never use `sudo -E` and never export variables: answers go in with `agent set` only.
+3. Never print, log or repeat secrets: the admin password, API keys, the Hugging Face token or the certificate's private key.
+4. Never invent an answer. If you are unsure what the person meant, ask them.
+5. Never claim the setup is done unless `agent run` printed `STATUS: DONE`.
+
+## Help the person when they seem stuck
 
 Many people running this are not Linux or network experts. At every stage, watch for signs that the person is struggling:
 
@@ -46,116 +113,14 @@ When you see any of these, **offer help before moving on**: say in one or two pl
 | Admin password | Never paste it in chat. They read it themselves on the server: `sudo grep GF_ADMIN_PASSWORD /etc/gigafrost/gigafrost.env`, or set their own with `sudo ./gigafrost setup gateway` |
 | Anything else | The field guide's "If something goes wrong" table (docs/field-guide.md, section 6) maps every message the tool prints to a fix |
 
-## 1. Goal and definition of done
+## Reference (you do not need this for a normal run)
 
-Deploy, on one Ubuntu server with **at least two NVIDIA L40S (48 GB)**:
-
-- an inference engine (vLLM or SGLang) serving Qwen3.8-27B or Qwen4-35B-A3B across two GPUs (tensor parallel 2);
-- the Giga Frost gateway in front of it (API keys, limits, no prompt logging);
-- an admin VPN, and one HTTPS address for the API and the admin console: public with the customer's own certificate, or VPN-only.
-
-**Done** means both of these hold:
-
-- `sudo ./gigafrost progress` shows every required step as `[done]`;
-- `sudo ./gigafrost verify all` ends with no FAIL line.
-
-Report the output of `verify all` to the human as evidence. Never claim done from your own reading of the logs.
-
-## 2. Rules
-
-1. **Use the tool, not ad-hoc commands.** Every change goes through `sudo ./gigafrost setup <step>`. Don't edit files in `/etc/gigafrost`, firewall rules, containers or packages by hand. If a step fails, read its FAIL lines and its log, fix the cause (usually an answer or a missing file), and re-run the step.
-2. **One step at a time, in order.** Run `continue`, or `setup <step>` for the next step `progress` shows. Don't skip a step that is not marked optional.
-3. **Non-interactive mode.** Export `GF_NONINTERACTIVE=1`. Every question is then answered from the environment or from `/etc/gigafrost/gigafrost.env`, and a missing answer with no default stops the step with a message naming the key. Provide answers as environment variables (table below).
-4. **Secrets.** Never print, log, commit or echo the admin password, API keys, HF token or the TLS private key. They live in `/etc/gigafrost/gigafrost.env` (root, mode 600) and `/etc/gigafrost/tls`. To test the API, read the key inside a single remote command, as the self-test does. Never copy it into your own output.
-5. **Do not lock yourself out.** The `vpn` step turns on a firewall that allows SSH only from the VPN range and from `GF_SSH_EXTRA_CIDR`. Set `GF_SSH_EXTRA_CIDR` to the private network your SSH session comes from (e.g. `10.0.0.0/24`). The step refuses to enable the firewall if your session would be blocked. Treat that refusal as a stop: don't work around it.
-6. **Reboots.** `preflight` (new kernel) and `driver` may reboot the server. In non-interactive mode (or with `GF_AUTO_REBOOT=1`) the tool reboots **by itself without asking**, so get the human's OK before running those two steps. After a reboot, wait until SSH answers again, then run `continue`.
-7. **Latest releases.** The tool resolves the newest driver, Docker, engine images and model revisions at run time and records them in `/var/lib/gigafrost/versions.lock`. Never pin a version yourself.
-8. **Never inspect generated content beyond the self-test's pass/fail.**
-
-## 3. Answers (environment variables)
-
-| Key | Step | Meaning | Default / example |
-|---|---|---|---|
-| `GF_HOSTNAME` | preflight | Server host name | current name |
-| `GF_MODELS_DIR` | preflight | Where model files go | `/opt/models` |
-| `GF_VPN_MODE` | vpn | `1` = WireGuard set up here, `2` = customer's own VPN | `1` |
-| `GF_PUBLIC_IP` | vpn, https | Floating (public) IP. **Ask the person** (question 2); never auto-detect it (the outbound IP often differs) | (no default) |
-| `GF_VPN_FIRST_PERSON` | vpn | Name of the first VPN user (mode 1) | `ops-laptop` |
-| `GF_VPN_CIDR` | vpn | Customer VPN range (mode 2 only) | `10.8.0.0/24` |
-| `GF_SSH_EXTRA_CIDR` | vpn | Private network that may still SSH in, or `none` | your session's /24 |
-| `GF_ENGINE_GPUS` | gpu-link | Two card numbers | `0,1` |
-| `GF_ENGINE_MODELS` | models | `27b`, `qwen4` or `both` | `both` |
-| `GF_ENGINE_NAME` | engine | `vllm` or `sglang` | `vllm` |
-| `GF_ENGINE_MODEL_KEY` | engine | `27b` or `qwen4` (SGLang + qwen4 is refused on L40S) | `27b` |
-| `GF_ADMIN_USER` | gateway | Console admin user | `admin` |
-| `GF_ADMIN_PASSWORD` | gateway | Optional. If unset in non-interactive mode a strong one is generated and stored, never printed | (generated) |
-| `GF_HTTPS` | https | `yes` = public address with the customer's certificate; `no` = VPN-only address `https://10.66.0.1` (certificate made on the server) | `no` |
-| `GF_API_URL` | https | Public address | `https://api.example.com` |
-| `GF_TLS_CERT_SRC` / `GF_TLS_KEY_SRC` | https | Certificate (full chain) and key already copied to the server | `/tmp/fullchain.pem`, `/tmp/privkey.pem` |
-| `GF_AUTO_REBOOT` | preflight, driver | `1` = reboot without asking, also in interactive mode (non-interactive mode always reboots) | `0` |
-
-## 4. Procedure
-
-```bash
-# 0. On the server, as a sudo user, in the tool folder (downloaded in section 0)
-cd ~/GigabrainFieldGuide
-# Write the person's answers from section 0 into a file, one KEY=value per line, no spaces, no secrets:
-#   GF_NONINTERACTIVE=1 GF_PUBLIC_IP GF_VPN_FIRST_PERSON GF_SSH_EXTRA_CIDR GF_ENGINE_GPUS GF_ENGINE_NAME
-#   GF_ENGINE_MODEL_KEY GF_ENGINE_MODELS (same as GF_ENGINE_MODEL_KEY) GF_HTTPS GF_AUTO_REBOOT
-#   and only if GF_HTTPS=yes: GF_API_URL GF_TLS_CERT_SRC=/tmp/fullchain.pem GF_TLS_KEY_SRC=/tmp/privkey.pem
-nano ~/gf-answers.env; chmod 600 ~/gf-answers.env
-sudo env $(cat ~/gf-answers.env) ./gigafrost progress
-
-# 1. Run the next step, repeat until progress shows everything done
-sudo env $(cat ~/gf-answers.env) ./gigafrost continue        # one step; read the PASS/FAIL list each time
-#    after a reboot: reconnect, cd back, run continue again
-
-# 2. Final evidence
-sudo ./gigafrost verify all
-```
-
-Pass the answers with `sudo env $(cat ~/gf-answers.env) ./gigafrost ...`. Do not rely on `sudo -E`: Ubuntu 26.04 uses sudo-rs, which drops your exported variables. Once a step has run, its answers are saved, so later runs don't need the variables.
-
-| # | Step | Needs from the human | Typical time | Reboot |
-|---|---|---|---|---|
-| 0 | preflight | nothing | 10 min | maybe |
-| 1 | vpn | floating IP; someone to load the VPN file on a device (optional) | 5 min | no |
-| 2 | driver | nothing | 5 min | yes |
-| 3 | docker | nothing | 3 min | no |
-| 4 | gpu-link | nothing | 3 min (+10 min image download) | no |
-| 5 | models | nothing (HF token optional) | 15 to 40 min | no |
-| 6 | engine | nothing | 3 to 15 min | no |
-| 7 | gateway | nothing (public image; file fallback, see 5) | 3 min | no |
-| 8 | https | public address: address, DNS record, certificate + key files on the server; VPN only: nothing | 2 to 10 min | no |
-| 9 | selftest | nothing | 3 min | no |
-
-`sudo ./gigafrost steps` and `tools/describe-steps` (JSON) give every step's questions and checks. They are generated from the scripts and are always current.
-
-## 5. Human checkpoints (stop and ask)
-
-| When | Ask for |
-|---|---|
-| Before `vpn` | Nothing new if section 0 was answered. Confirm the private SSH network before the firewall goes on |
-| `vpn` step, guided WireGuard | Optional: a person to import the VPN file and confirm it connects (`sudo cat /etc/gigafrost/vpn/clients/<name>.conf`) |
-| Before `preflight` and `driver` | Permission for the server to reboot (non-interactive mode reboots automatically) |
-| `gateway` cannot get the image | The image is public (`ghcr.io/gigabrain-south-africa/giga-frost`): the server needs outbound HTTPS to ghcr.io and pkg-containers.githubusercontent.com. If that is blocked, ask for the image file `giga-frost-<version>.tar` copied to `/tmp` |
-| After `gateway` (**mandatory, never skip**) | The step stops with `Human checkpoint: a person must read the admin password`. Tell the person to run `sudo grep ^GF_ADMIN_PASSWORD= /etc/gigafrost/gigafrost.env` on the server themselves and store it in their password manager. Wait until they confirm in their own words that it is saved. Only then add `GF_ADMIN_PASSWORD_SAVED=saved` to the answers file and run `setup gateway` again. Never read, print or relay the password yourself, and never set this answer without their confirmation |
-| Before `https` | Whether a public address is wanted. If yes: the address, confirmation that the DNS A record points to the floating IP, and the certificate + key copied to `/tmp` |
-| Any step fails twice with the same FAIL line | The FAIL line and the newest log in `/var/log/gigafrost/` |
-
-## 6. Interpreting failures
-
-- Every FAIL line says what is wrong in plain words. The log of the run is printed at the start (`log: /var/log/gigafrost/<step>-<time>.log`).
-- `x <message>` lines are hard stops. Nothing after them ran. They name the fix and usually the command to re-run.
-- A wrong saved answer: export the corrected variable and run `sudo env $(cat ~/gf-answers.env) ./gigafrost setup <step>`. In non-interactive mode the environment value wins over the saved one only if you also remove the saved line, so do both: `sudo sed -i '/^GF_KEY=/d' /etc/gigafrost/gigafrost.env`.
-- Engine failures: the step shows the engine's last log lines. Out of GPU memory means something else is on the cards (`nvidia-smi`), or `GF_ENGINE_FLAGS` in `/etc/gigafrost/engine.env` needs a lower memory fraction.
-- Known traps on this hardware are recorded in the field guide's troubleshooting table and in the step scripts' comments.
-
-## 7. Afterwards
-
-- API: `http(s)://<address>/v1`, OpenAI format.
-  - Model name: `qwen3.8-27b` or `qwen4-35b-a3b`.
-  - Keys: send them in `Authorization: Bearer`.
-  - `max_tokens`: use at least 2000, because both models think before answering.
-- Admin console: open `GF_API_URL` (public address, or `https://10.66.0.1` over the VPN) in a browser and sign in with `GF_ADMIN_USER` and the admin password. The `https` step's checks prove this sign-in works; quote them as evidence. Sign-ins are limited to 5 per minute per address: never loop login attempts.
-- Optional speed test, not part of setup and only when the server is idle: `sudo tools/benchmark.sh` (stops the engine for about 25 minutes).
+- The human guide is [docs/field-guide.md](docs/field-guide.md); the same tool and checks.
+- `sudo ./gigafrost progress` shows which steps are done; `sudo ./gigafrost verify all` checks them all (changes nothing).
+- The background run's full log: `/var/log/gigafrost/agent.log`; each step's own log: `/var/log/gigafrost/<step>-<time>.log`.
+- Answers live in `/etc/gigafrost/gigafrost.env` (root only). Other answers you may set with `agent set`: `GF_HOSTNAME`, `GF_MODELS_DIR` (default `/opt/models`), `GF_ENGINE_MODELS` (default: the model chosen).
+- Steps, in order: preflight (may restart), vpn, driver (restarts), docker, gpu-link, models (15 to 40 min), engine, gateway (password checkpoint), https, selftest.
+- The VPN is not tested until a person imports the VPN file into the WireGuard app and connects; the `DONE` message says how. This does not block the setup.
+- The gateway image is public (`ghcr.io/gigabrain-south-africa/giga-frost`). With no internet access to ghcr.io the gateway step fails; the person then needs the offline kit (field guide, section 2).
+- Afterwards: API at `<address>/v1` (OpenAI format), model `qwen3.8-27b` or `qwen4-35b-a3b`, keys made in the admin console under Virtual Keys, `max_tokens` of at least 2000 (the models think first). Sign-ins are limited to 5 per minute: never loop login attempts.
+- Optional speed test, only when the server is idle: `sudo tools/benchmark.sh` (stops the engine for about 25 minutes).
