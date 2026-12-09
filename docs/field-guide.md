@@ -276,7 +276,7 @@ Then open http://localhost:8080 in your browser and log in. Create an API key fo
 
 **Done when** all gateway checks pass. Among them: no key gives 401, a wrong key gives 401, an over-limit key gets 429, oversized requests get 413, prompts are not in the logs, and the self-test key gets an answer from the engine.
 
-**Gateway image.** The step installs the Gigabrain **Giga Frost** build of the Bifrost gateway (Apache-2.0; licence files are in `/licenses` inside the image). It downloads `ghcr.io/gigabrain-south-africa/giga-frost` from GitHub Packages and pins the exact version it got. No internet access to `ghcr.io`? Ask your Gigabrain contact for the file `giga-frost-<version>.tar`, copy it to the server (`scp -i mykey.pem giga-frost-<version>.tar ubuntu@10.66.0.1:/tmp/`), and run the step again: it loads the file instead.
+**Gateway image.** The step installs the Gigabrain **Giga Frost** build of the Bifrost gateway (Apache-2.0; licence files are in `/licenses` inside the image), `ghcr.io/gigabrain-south-africa/giga-frost`, and pins the exact version it got. The image is **private**. To download it you need a GitHub account with access to Gigabrain-South-Africa and a **classic personal access token** with the `read:packages` scope (GitHub, Settings, Developer settings, Personal access tokens, Tokens (classic)). The same token with the `repo` scope added also works for the `git clone` in section 2. The step asks for your GitHub user name and the token when it needs them; the token is not shown, not saved, and the login is removed straight after the download. Agents set `GF_GHCR_USER` and `GF_GHCR_TOKEN` in the environment, never in the answers file. **Offline alternative:** ask your Gigabrain contact for the file `giga-frost-<version>.tar`, copy it to the server (`scp -i mykey.pem giga-frost-<version>.tar ubuntu@10.66.0.1:/tmp/`), and run the step again: it loads the file and does not ask for a token.
 
 ---
 
@@ -367,7 +367,8 @@ curl https://api.yourcompany.com/v1/chat/completions \
 | API answers 429 | That key's rate limit; wait or raise it in the console |
 | API answers 524 (public address) | Answer took over 100 s through Cloudflare; use streaming |
 | `Stopped after 3 tries` | Nothing was changed. Run the same command again and type an answer the message allows |
-| `The Giga Frost gateway image could not be downloaded` | Let the server reach `ghcr.io`, or copy `giga-frost-<version>.tar` from your Gigabrain contact to `/tmp` on the server, then `sudo ./gigafrost setup gateway` |
+| `The Giga Frost gateway image could not be downloaded` | Run `sudo ./gigafrost setup gateway` again and enter your GitHub user name and a token with `read:packages`, or copy `giga-frost-<version>.tar` from your Gigabrain contact to `/tmp` on the server first |
+| `GitHub refused that user name and token` | The token needs the `read:packages` scope (classic token) and your GitHub account must be a member of Gigabrain-South-Africa. Make a new token, then `sudo ./gigafrost setup gateway` |
 | `... Cloudflare Origin certificate ... GREY (DNS only)` | In Cloudflare DNS click the record's grey cloud so it turns orange (Proxied), or use a public certificate. Then `sudo ./gigafrost setup https` |
 | `Cannot read /tmp/....pem` | Copy the certificate files to the server first (step 8, "Before you start"), then `setup https` |
 | `certificate and the private key do not belong together` / `not for <your address>` / `has expired` | You copied the wrong files. Get the matching certificate + key for your address, copy them, `setup https` |
