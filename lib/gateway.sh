@@ -207,3 +207,29 @@ chat_body() {  # chat_body MODEL PROMPT MAX_TOKENS
 }
 # check() runs its command in a child bash: make the helpers visible there.
 export -f password_problems chat_body
+
+# ghcr_pull_with_login IMAGE: one-off login to GitHub's registry, pull, forget the login.
+# The token is read without echo (or from GF_GHCR_TOKEN in the environment) and is never saved.
+# A throwaway Docker client config is used, so the credential never touches ~/.docker/config.json.
+ghcr_pull_with_login() {
+  local img=$1 tok rc=1 cfg
+  if [[ $GF_NONINTERACTIVE == 1 ]]; then
+    [[ -n ${GF_GHCR_USER-} && -n ${GF_GHCR_TOKEN-} ]] || { warn "Set GF_GHCR_USER and GF_GHCR_TOKEN in the environment (not in the answers file) to download the private image."; return 1; }
+    tok=$GF_GHCR_TOKEN
+  else
+    ask GF_GHCR_USER "GitHub user name" "" '^[A-Za-z0-9-]{1,39}$' "Letters, numbers and dashes only."
+    read -r -s -p "  ? GitHub token with read:packages (not shown, not saved): " tok </dev/tty 2>/dev/null \
+      || { warn "No token received."; return 1; }; echo
+  fi
+  cfg=$(mktemp -d)
+  if printf '%s' "$tok" | DOCKER_CONFIG=$cfg docker login ghcr.io -u "$GF_GHCR_USER" --password-stdin >/dev/null 2>&1; then
+    info "+ docker pull -q $img   (logged in to ghcr.io as $GF_GHCR_USER for this pull only)"
+    DOCKER_CONFIG=$cfg docker pull -q "$img" && rc=0
+    DOCKER_CONFIG=$cfg docker logout ghcr.io >/dev/null 2>&1 || true
+  else
+    warn "GitHub refused that user name and token. Check the token has read:packages and your account can see Gigabrain-South-Africa."
+  fi
+  rm -rf "$cfg"; unset tok
+  docker logout ghcr.io >/dev/null 2>&1 || true   # belt and braces: nothing stored in the normal config either
+  return $rc
+}

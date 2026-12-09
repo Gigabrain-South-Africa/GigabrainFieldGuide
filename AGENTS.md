@@ -26,7 +26,7 @@ Report the output of `verify all` to the human as evidence. Never claim done fro
 3. **Non-interactive mode.** Export `GF_NONINTERACTIVE=1`. Every question is then answered from the environment or from `/etc/gigafrost/gigafrost.env`, and a missing answer with no default stops the step with a message naming the key. Provide answers as environment variables (table below).
 4. **Secrets.** Never print, log, commit or echo the admin password, API keys, HF token or the TLS private key. They live in `/etc/gigafrost/gigafrost.env` (root, mode 600) and `/etc/gigafrost/tls`. To test the API, read the key inside a single remote command, as the self-test does. Never copy it into your own output.
 5. **Do not lock yourself out.** The `vpn` step turns on a firewall that allows SSH only from the VPN range and from `GF_SSH_EXTRA_CIDR`. Set `GF_SSH_EXTRA_CIDR` to the private network your SSH session comes from (e.g. `10.0.0.0/24`). The step refuses to enable the firewall if your session would be blocked. Treat that refusal as a stop: don't work around it.
-6. **Reboots.** `preflight` (new kernel) and `driver` need a reboot. With `GF_AUTO_REBOOT=1` the tool reboots by itself. Otherwise ask the human. After a reboot, wait until SSH answers again, then run `continue`.
+6. **Reboots.** `preflight` (new kernel) and `driver` may reboot the server. In non-interactive mode (or with `GF_AUTO_REBOOT=1`) the tool reboots **by itself without asking**, so get the human's OK before running those two steps. After a reboot, wait until SSH answers again, then run `continue`.
 7. **Latest releases.** The tool resolves the newest driver, Docker, engine images and model revisions at run time and records them in `/var/lib/gigafrost/versions.lock`. Never pin a version yourself.
 8. **Never inspect generated content beyond the self-test's pass/fail.**
 
@@ -50,7 +50,7 @@ Report the output of `verify all` to the human as evidence. Never claim done fro
 | `GF_HTTPS` | https | `yes` or `no` | `no` |
 | `GF_API_URL` | https | Public address | `https://api.example.com` |
 | `GF_TLS_CERT_SRC` / `GF_TLS_KEY_SRC` | https | Certificate (full chain) and key already copied to the server | `/tmp/fullchain.pem`, `/tmp/privkey.pem` |
-| `GF_AUTO_REBOOT` | preflight, driver | `1` = reboot without asking | `0` |
+| `GF_AUTO_REBOOT` | preflight, driver | `1` = reboot without asking, also in interactive mode (non-interactive mode always reboots) | `0` |
 
 ## 4. Procedure
 
@@ -91,7 +91,7 @@ Use `sudo -E` so your exported answers reach the tool. Once a step has run, its 
 |---|---|
 | Before `vpn` | The floating IP. Which private network should keep SSH access |
 | `vpn` step, guided WireGuard | Optional: a person to import the VPN file and confirm it connects (`sudo cat /etc/gigafrost/vpn/clients/<name>.conf`) |
-| Reboot needed, `GF_AUTO_REBOOT` not set | Permission to reboot |
+| Before `preflight` and `driver` | Permission for the server to reboot (non-interactive mode reboots automatically) |
 | `gateway` cannot get the image | The image is private on GitHub Packages (`ghcr.io/gigabrain-south-africa/giga-frost`). Ask for a GitHub user + token with `read:packages`, or for the image file `giga-frost-<version>.tar` copied to `/tmp` |
 | Before `https` | Whether a public address is wanted. If yes: the address, confirmation that the DNS A record points to the floating IP, and the certificate + key copied to `/tmp` |
 | Any step fails twice with the same FAIL line | The FAIL line and the newest log in `/var/log/gigafrost/` |
