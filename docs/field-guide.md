@@ -55,15 +55,22 @@ ssh -i mykey.pem ubuntu@209.61.41.169
 - The first time, answer `yes` to `Are you sure you want to continue connecting?`.
 - Windows: `ssh` and `scp` are built in (no PuTTY needed). Run them in the folder that holds your key file.
 
-**Get the tool**, in one of two ways your Gigabrain contact gives you:
+**Get the tool.** Your Gigabrain contact gives you **one** of these:
 
-- **GitHub:** `git clone https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide.git` (log in with your GitHub user name and a personal access token as the password).
-- **Zip file:** from your laptop `scp -i mykey.pem GigabrainFieldGuide.zip ubuntu@<server>:`, then on the server `sudo apt-get install -y unzip && unzip GigabrainFieldGuide.zip`.
+**A. A GitHub token** (you were invited to the repository). Make it once, on github.com: your photo → **Settings** → **Developer settings** → **Personal access tokens** → **Tokens (classic)** → **Generate new token (classic)**. Tick **`repo`** and **`read:packages`**, set an expiry (e.g. 7 days), **Generate**, and copy the token. The same token is used again in step 7.
 
-Then:
+Then copy this whole line, paste it into the server window and press Enter. Paste your token when it asks (nothing shows while you paste; that is normal) and press Enter:
 
 ```
-cd GigabrainFieldGuide
+read -rsp "Paste your GitHub token, then press Enter: " T; echo; curl -fsSL -H "Authorization: Bearer $T" -o /tmp/gf.tgz https://api.github.com/repos/Gigabrain-South-Africa/GigabrainFieldGuide/tarball/main && mkdir -p ~/GigabrainFieldGuide && tar xzf /tmp/gf.tgz --strip-components=1 -C ~/GigabrainFieldGuide && rm -f /tmp/gf.tgz && echo "Done. Now type: cd ~/GigabrainFieldGuide" || echo "Download refused. Check the token has 'repo' ticked and that you accepted the GitHub invitation."; unset T
+```
+
+**B. A zip file** (`GigabrainFieldGuide.zip`, no GitHub needed). From **your laptop**: `scp -i mykey.pem GigabrainFieldGuide.zip ubuntu@<server address>:` then on the server: `sudo apt-get install -y unzip && unzip -o GigabrainFieldGuide.zip`.
+
+Then start:
+
+```
+cd ~/GigabrainFieldGuide
 sudo ./gigafrost
 ```
 
