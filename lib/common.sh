@@ -94,7 +94,7 @@ ask() {
     ans=$(xargs <<<"$ans" 2>/dev/null || echo "$ans")   # trim spaces around the answer
     ans=${ans:-$def}
     if [[ -n $ans && -n $re && ! $ans =~ $re ]]; then   # forgive capitals and stray spaces: "VLLM", " 0 , 1 "
-      local alt=${ans,,}; alt=${alt// /}; [[ $alt =~ $re ]] && ans=$alt
+      local alt=${ans,,}; alt=${alt// /}; [[ $alt =~ $re ]] && { info "Saved as: $alt"; ans=$alt; }
     fi
     if [[ -n $ans ]] && [[ -z $re || $ans =~ $re ]]; then save_conf "$k" "$ans"; return 0; fi
     tries=$((tries+1))

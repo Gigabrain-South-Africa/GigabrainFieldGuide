@@ -38,7 +38,8 @@ show_progress() {
   for f in $(step_files); do
     id=$(step_name "$f"); n=$((n+1))
     if stage_passed "$id"; then done=$((done+1))
-      printf '  %s[done]%s     %-10s %s\n' "$C_OK" "$C_OFF" "$id" "$(meta "$f" TITLE)"
+      printf '  %s[done]%s     %-10s %s%s\n' "$C_OK" "$C_OFF" "$id" "$(meta "$f" TITLE)" \
+        "$([[ -f $GF_STATE_DIR/$id.untested ]] && printf '  %s(VPN not tested yet: connect, then sudo ./gigafrost verify vpn)%s' "$C_WARN" "$C_OFF")"
     elif stage_skipped "$id"; then done=$((done+1))
       printf '  %s[skipped]%s  %-10s %s (optional)\n' "$C_WARN" "$C_OFF" "$id" "$(meta "$f" TITLE)"
     else

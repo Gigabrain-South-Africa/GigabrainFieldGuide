@@ -71,7 +71,7 @@ Then copy this whole line, paste it into the server window and press Enter. Past
 read -rsp "Paste your GitHub token, then press Enter: " T; echo; curl -fsSL -H "Authorization: Bearer $T" -o /tmp/gf.tgz https://api.github.com/repos/Gigabrain-South-Africa/GigabrainFieldGuide/tarball/main && mkdir -p ~/GigabrainFieldGuide && tar xzf /tmp/gf.tgz --strip-components=1 -C ~/GigabrainFieldGuide && rm -f /tmp/gf.tgz && echo "Done. Now type: cd ~/GigabrainFieldGuide" || echo "Download refused. Check the token has 'repo' ticked and that you accepted the GitHub invitation."; unset T
 ```
 
-**B. A zip file** (`GigabrainFieldGuide.zip`, no GitHub needed). From **your laptop**: `scp -i mykey.pem GigabrainFieldGuide.zip ubuntu@<server address>:` then on the server: `sudo apt-get install -y unzip && unzip -o GigabrainFieldGuide.zip`.
+**B. A zip file** (`GigabrainFieldGuide.zip`, no GitHub needed). On **your laptop**, open the terminal in the folder that holds the zip and your key, and run `scp -i mykey.pem GigabrainFieldGuide.zip ubuntu@<server address>:~/` (the `:~/` puts it in your home folder on the server). Then **on the server** run: `cd ~ && sudo apt-get install -y unzip && unzip -o GigabrainFieldGuide.zip`.
 
 Then start:
 
@@ -147,7 +147,7 @@ The step list in the tool always matches this table: `sudo ./gigafrost steps`.
 
 ### Step 1 · `vpn` · Admin VPN (always required)
 
-**What it does.** Sets up a WireGuard VPN on the server (or uses your company VPN). Then turns on the firewall so SSH is allowed only over the VPN and from one private network you choose. The firewall only goes on after your VPN is proven to work, and never if it would cut off your current connection.
+**What it does.** Sets up a WireGuard VPN on the server (or uses your company VPN). Then turns on the firewall so SSH is allowed only over the VPN and from one private network you choose (your backup way in). The firewall never goes on if it would cut off your current connection. If you have not connected the VPN yet, the firewall still goes on (you keep SSH through the backup network), and `sudo ./gigafrost progress` shows **VPN not tested yet** next to the step until you connect and run `sudo ./gigafrost verify vpn`.
 
 **Before you start.** Install the WireGuard app on your laptop or phone (wireguard.com/install). Make sure UDP 51820 is allowed in your cloud security group.
 
@@ -377,6 +377,13 @@ curl https://api.yourcompany.com/v1/chat/completions \
 |---|---|
 | `Run with sudo` | `sudo ./gigafrost` |
 | `No such file or directory` / `command not found` | `cd ~/GigabrainFieldGuide` first |
+| `sudo: gigafrost: command not found` | Type the `./` in front: `sudo ./gigafrost` |
+| `x Which step?` | Name a step after `verify` or `setup`, e.g. `sudo ./gigafrost verify vpn`, or `verify all` |
+| `is not allowed: use one private range` (VPN step) | Press Enter for the suggested private network, or type `none`. Whole-internet ranges like `0.0.0.0/0` are never allowed for SSH |
+| `Type the full path, starting with /` | Certificate paths start with `/`, e.g. `/tmp/fullchain.pem` (not `fullchain.pem` or `~/fullchain.pem`) |
+| `is not a PEM certificate` / `is not a PEM private key` | You copied the wrong file, or a `.pfx`/`.der` file. You need the text files that start with `-----BEGIN` |
+| `This certificate is not trusted by browsers` | It is self-signed or from a private authority. Use a public certificate or a Cloudflare Origin certificate, or answer `no` to the public-address question to use the VPN-only address |
+| `Saved as: <name>` | The tool tidied your answer (lower case, no spaces). Nothing to do |
 | You typed a wrong answer | `sudo ./gigafrost setup <step>`: asks again with your old answer suggested |
 | `Connection timed out` after the VPN step | Switch the VPN on, `ssh -i mykey.pem ubuntu@10.66.0.1` |
 | `Only 1 NVIDIA GPU found` | The server needs two L40S GPUs |

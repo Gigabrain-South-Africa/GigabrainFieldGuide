@@ -178,15 +178,17 @@ if [[ ${GF_MODE:-run} == run && $GF_HTTPS == yes ]]; then
   for f in "$GF_TLS_CERT_SRC" "$GF_TLS_KEY_SRC"; do
     [[ -r $f ]] || { sed -i '/^GF_TLS_CERT_SRC=/d;/^GF_TLS_KEY_SRC=/d' "$GF_CONF"; die "Cannot read $f. Copy the file to the server (see above) and run: sudo ./gigafrost setup https"; }
   done
-  openssl x509 -in "$GF_TLS_CERT_SRC" -noout 2>/dev/null || die "$GF_TLS_CERT_SRC is not a PEM certificate. It should start with -----BEGIN CERTIFICATE-----"
-  openssl pkey -in "$GF_TLS_KEY_SRC" -noout 2>/dev/null || die "$GF_TLS_KEY_SRC is not a PEM private key (or it has a password; the key must not have one)."
-  cert_key_match "$GF_TLS_CERT_SRC" "$GF_TLS_KEY_SRC" || die "The certificate and the private key do not belong together. Check you copied the matching pair."
-  openssl x509 -in "$GF_TLS_CERT_SRC" -noout -checkhost "$HOST" | grep -q 'does match' || die "The certificate is not for $HOST. It covers: $(openssl x509 -in "$GF_TLS_CERT_SRC" -noout -ext subjectAltName | tail -n +2 | xargs)"
-  openssl x509 -in "$GF_TLS_CERT_SRC" -noout -checkend 0 >/dev/null || die "The certificate has expired. Renew it and run this step again."
+  # A refused file is not remembered: the next run suggests /tmp/fullchain.pem again.
+  cert_die() { sed -i '/^GF_TLS_CERT_SRC=/d;/^GF_TLS_KEY_SRC=/d' "$GF_CONF"; die "$@"; }
+  openssl x509 -in "$GF_TLS_CERT_SRC" -noout 2>/dev/null || cert_die "$GF_TLS_CERT_SRC is not a PEM certificate. It should start with -----BEGIN CERTIFICATE-----"
+  openssl pkey -in "$GF_TLS_KEY_SRC" -noout 2>/dev/null || cert_die "$GF_TLS_KEY_SRC is not a PEM private key (or it has a password; the key must not have one)."
+  cert_key_match "$GF_TLS_CERT_SRC" "$GF_TLS_KEY_SRC" || cert_die "The certificate and the private key do not belong together. Check you copied the matching pair."
+  openssl x509 -in "$GF_TLS_CERT_SRC" -noout -checkhost "$HOST" | grep -q 'does match' || cert_die "The certificate is not for $HOST. It covers: $(openssl x509 -in "$GF_TLS_CERT_SRC" -noout -ext subjectAltName | tail -n +2 | xargs)"
+  openssl x509 -in "$GF_TLS_CERT_SRC" -noout -checkend 0 >/dev/null || cert_die "The certificate has expired. Renew it and run this step again."
   if is_origin_cert "$GF_TLS_CERT_SRC"; then info "Certificate type: Cloudflare Origin certificate (needs the Cloudflare proxy, ORANGE cloud)."
   elif is_public_cert "$GF_TLS_CERT_SRC"; then info "Certificate type: publicly trusted certificate."
   else warn "This certificate is not trusted by browsers (self-signed or private CA). Clients will show errors unless they trust your CA."
-       confirm "Use it anyway?" n || die "Stopped. Get a publicly trusted certificate, or a Cloudflare Origin certificate."; fi
+       confirm "Use it anyway?" n || cert_die "Stopped. Get a publicly trusted certificate, or a Cloudflare Origin certificate."; fi
 
   head1 "DNS and port checks (nothing is changed yet)"
   MODE=$(dns_mode "$HOST" "$GF_PUBLIC_IP")

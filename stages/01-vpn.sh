@@ -83,8 +83,8 @@ if [[ ${GF_MODE:-run} == run ]]; then
   while true; do
     ask GF_SSH_EXTRA_CIDR "Also allow SSH from this private network" "$def_extra" '^(none|[0-9./]+)$' "Type a private range like 10.0.0.0/24, or none."
     [[ $GF_SSH_EXTRA_CIDR == none ]] && break
-    if is_cidr "$GF_SSH_EXTRA_CIDR" && is_private_ip "${GF_SSH_EXTRA_CIDR%/*}"; then break; fi
-    warn "Use a private range like 10.0.0.0/24, or 'none'. Public ranges are not allowed for SSH."
+    if is_cidr "$GF_SSH_EXTRA_CIDR" && python3 -c 'import ipaddress,sys; n=ipaddress.ip_network(sys.argv[1],strict=False); sys.exit(0 if n.prefixlen>=8 and int(n.network_address)!=0 and any(n.subnet_of(ipaddress.ip_network(p)) for p in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","100.64.0.0/10")) else 1)' "$GF_SSH_EXTRA_CIDR"; then break; fi
+    warn "'$GF_SSH_EXTRA_CIDR' is not allowed: use one private range, at most /8 wide (e.g. 10.0.0.0/24), or 'none'. Public or whole-internet ranges are never allowed for SSH."
     sed -i '/^GF_SSH_EXTRA_CIDR=/d' "$GF_CONF"; unset GF_SSH_EXTRA_CIDR
   done
 
@@ -124,8 +124,9 @@ if [[ ${GF_VPN_MODE:-1} == 1 ]]; then
   check "WireGuard starts after a reboot"                 systemctl is-enabled "wg-quick@$WG_IF"
   check "WireGuard port ${WG_PORT}/udp open in firewall"  bash -c "ufw status | grep -q '^${WG_PORT}/udp'"
   check "At least one person has VPN access"              bash -c "ls $WG_DIR/clients/*.conf >/dev/null 2>&1"
-  if vpn_any_handshake; then check "A person has connected over the VPN" true
+  if vpn_any_handshake; then check "A person has connected over the VPN" true; rm -f "$GF_STATE_DIR/vpn.untested"
   else
+    touch "$GF_STATE_DIR/vpn.untested"
     warn "IMPORTANT: the VPN has NOT been tested yet. Until someone connects, SSH works only from ${GF_SSH_EXTRA_CIDR:-the backup network}."
     warn "Load the VPN file on your laptop, switch it on, then run: sudo ./gigafrost verify vpn   (it must show 'A person has connected')"
   fi

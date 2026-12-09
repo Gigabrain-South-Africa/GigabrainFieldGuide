@@ -104,7 +104,10 @@ save_engine_env() {  # save_engine_env KEY VALUE   (its own file, no secrets in 
   local k=$1 v=$2
   mkdir -p "$GF_ETC"; touch "$GF_ENGINE_ENV"; chmod 644 "$GF_ENGINE_ENV"
   sed -i "/^$k=/d" "$GF_ENGINE_ENV"
-  printf '%s=%q\n' "$k" "$v" >> "$GF_ENGINE_ENV"
+  # Readable for people: plain values as-is, values with spaces in single quotes, anything odder shell-quoted.
+  if [[ $v =~ ^[A-Za-z0-9_.,/:@+=-]*$ ]]; then printf '%s=%s\n' "$k" "$v"
+  elif [[ $v != *"'"* && $v != *$'\n'* ]]; then printf "%s='%s'\n" "$k" "$v"
+  else printf '%s=%q\n' "$k" "$v"; fi >> "$GF_ENGINE_ENV"
   printf -v "$k" '%s' "$v"; export "${k?}"
 }
 # The private network the gateway will join. --internal: containers on it have no route to the internet.
