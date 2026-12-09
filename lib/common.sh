@@ -8,6 +8,8 @@
 #   - Every command that changes the system goes through `run`, so it lands in the log verbatim.
 
 set -Eeuo pipefail
+# Never stop without saying why: any unexpected failure prints where it happened and what to send us.
+trap 'rc=$?; printf "\nx The step stopped unexpectedly (%s, line %s, exit code %s). Nothing after this ran.\n  Run the same command again; if this repeats, send this line and the newest log in /var/log/gigafrost/ to Gigabrain.\n" "$(basename "${BASH_SOURCE[0]:-$0}")" "$LINENO" "$rc" >&2' ERR
 
 GF_ROOT=${GF_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 GF_ETC=${GF_ETC:-/etc/gigafrost}

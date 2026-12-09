@@ -11,10 +11,17 @@ require_stage preflight
 
 if [[ ${GF_MODE:-run} == run ]]; then
   head1 "Step vpn · Admin VPN"
-  info "Everything after this step is done over an encrypted VPN. You have two choices:"
-  info "  1 = set up a WireGuard VPN on this server now (recommended; takes 5 minutes)"
-  info "  2 = I already have my own VPN that reaches this server"
-  ask GF_VPN_MODE "Type 1 or 2 (not sure? press Enter for 1)" "1" '^[12]$' "Type 1 (set up WireGuard here) or 2 (I have my own VPN)."
+  if [[ -f /etc/wireguard/wg-gf.conf ]]; then
+    # WireGuard is already set up here: never ask "1 or 2" again ("I already have my own VPN" would sound right).
+    [[ ${GF_VPN_MODE-} == 1 ]] || { save_conf GF_VPN_MODE 1; GF_VPN_MODE=1; }
+    sed -i '/^GF_VPN_CIDR=/d' "$GF_CONF" 2>/dev/null || true
+    info "The WireGuard VPN on this server is already set up. Checking it and finishing this step."
+  else
+    info "Everything after this step is done over an encrypted VPN. You have two choices:"
+    info "  1 = set up a WireGuard VPN on this server now (recommended; takes 5 minutes)"
+    info "  2 = I already have my own VPN that reaches this server"
+    ask GF_VPN_MODE "Type 1 or 2 (not sure? press Enter for 1)" "1" '^[12]$' "Type 1 (set up WireGuard here) or 2 (I have my own VPN)."
+  fi
 
   if [[ $GF_VPN_MODE == 1 ]]; then
     info ""
@@ -22,7 +29,7 @@ if [[ ${GF_MODE:-run} == run ]]; then
     info "It is NOT the address this server shows for itself (that is a private address like 10.x.x.x)."
     while true; do
       # Hint: a public address that is set directly on one of this server's network cards (some clouds do this).
-      own_pub=$(ip -4 -o addr show scope global | awk '{split($4,a,"/"); print a[1]}' | while read -r i; do is_private_ip "$i" || echo "$i"; done | head -1)
+      own_pub=$(ip -4 -o addr show scope global | awk '{split($4,a,"/"); print a[1]}' | while read -r i; do is_private_ip "$i" || echo "$i"; done | head -1 || true)
       [[ -n $own_pub ]] && info "This server has the public address $own_pub on one of its network cards. If your cloud console shows the same floating IP, press Enter."
       ask GF_PUBLIC_IP "Public (floating) IP address of this server (shown in your cloud console)" "$own_pub" '^[0-9.]+$' "Type four numbers separated by dots, exactly as shown in your cloud console."
       if ! is_ipv4 "$GF_PUBLIC_IP"; then warn "'$GF_PUBLIC_IP' is not an IP address."; sed -i '/^GF_PUBLIC_IP=/d' "$GF_CONF"; unset GF_PUBLIC_IP; continue; fi
@@ -107,7 +114,7 @@ if [[ ${GF_MODE:-run} == run ]]; then
   if [[ -n $me ]] && is_private_ip "$me"; then def_extra=$(python3 -c "import ipaddress,sys;print(ipaddress.ip_network(sys.argv[1]+'/24',strict=False))" "$me"); fi
   # Not logged in from a private network (e.g. straight over the internet): suggest this server's own private network.
   if [[ $def_extra == none ]]; then
-    own_priv=$(ip -4 -o addr show scope global | awk '{print $4}' | while read -r c; do is_private_ip "${c%/*}" && [[ ${c%/*} != ${WG_NET:-10.66.0}.* ]] && echo "$c"; done | head -1)
+    own_priv=$(ip -4 -o addr show scope global | awk '{print $4}' | while read -r c; do is_private_ip "${c%/*}" && [[ ${c%/*} != ${WG_NET:-10.66.0}.* ]] && echo "$c"; done | head -1 || true)
     [[ -n $own_priv ]] && def_extra=$(python3 -c "import ipaddress,sys;n=ipaddress.ip_network(sys.argv[1],strict=False);print(n if n.prefixlen>=16 else ipaddress.ip_network(sys.argv[1].split('/')[0]+'/24',strict=False))" "$own_priv")
   fi
   info ""
