@@ -61,7 +61,7 @@ sudo ./gigafrost
 | 10 | `benchmark` | Measure speed: one GPU pair against two pairs | ~25 min (the engine is stopped while this runs) | none |
 <!-- end generated -->
 
-More steps (GPU link test, models, engine, gateway, full self-test, benchmark) are being added and tested.
+All steps are in place. The full guide is [docs/field-guide.md](docs/field-guide.md) (PDF alongside). Draft: the benchmark step is not yet tested.
 
 The `vpn` step is always required: admins reach the server only over a VPN. The `https` step is optional: it publishes the API at your own web address with your own certificate.
 
