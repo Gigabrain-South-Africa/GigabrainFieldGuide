@@ -60,7 +60,7 @@ The first time, answer `yes`.
 On the server, paste this line and press Enter:
 
 ```bash
-mkdir -p ~/GigabrainFieldGuide && curl -fsSL https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C ~/GigabrainFieldGuide
+mkdir -p ~/GigabrainFieldGuide && curl -fsSL https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C ~/GigabrainFieldGuide && echo "Download OK. Next, run: cd ~/GigabrainFieldGuide && sudo ./gigafrost"
 ```
 
 Then:

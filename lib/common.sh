@@ -113,7 +113,7 @@ confirm() {
   local q=$1 def=${2:-y} ans tries=0
   if [[ $GF_NONINTERACTIVE == 1 ]]; then [[ $def == y ]]; return; fi
   while true; do
-    read -r -p "  ? $q [$( [[ $def == y ]] && echo Y/n || echo y/N )]: " ans </dev/tty 2>/dev/null || die "No answer received (the input closed). Nothing more was changed. Run the command again in a normal terminal."
+    read -r -p "  ? $q [$( [[ $def == y ]] && echo 'Enter = yes, n = no' || echo 'Enter = no, y = yes' )]: " ans </dev/tty 2>/dev/null || die "No answer received (the input closed). Nothing more was changed. Run the command again in a normal terminal."
     ans=$(xargs <<<"$ans" 2>/dev/null || echo "$ans"); ans=${ans:-$def}
     case ${ans,,} in y|yes) return 0 ;; n|no) return 1 ;; esac
     tries=$((tries+1))

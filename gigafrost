@@ -70,6 +70,7 @@ case $cmd in
     if f=$(next_file); then
       info ""; info "Next: $(step_name "$f") · $(meta "$f" TITLE) ($(meta "$f" TIME))"
       info "$(meta "$f" WHY)"
+      info ""; info "To start it: press Enter. To stop here: type n and press Enter."
       if confirm "Start this step now?" y; then do_step "$f" run; else info "Nothing changed. Run 'sudo ./gigafrost' again when you are ready."; fi
     else info "Every step is done. Check the whole server any time with: sudo ./gigafrost verify all"; fi ;;
   progress|status) show_progress ;;

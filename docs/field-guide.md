@@ -64,7 +64,7 @@ ssh -i mykey.pem ubuntu@<floating IP>
 **Get the tool.** On the server, copy this line, paste it and press Enter (no account or token needed):
 
 ```
-mkdir -p ~/GigabrainFieldGuide && curl -fsSL https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C ~/GigabrainFieldGuide && echo "Done."
+mkdir -p ~/GigabrainFieldGuide && curl -fsSL https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C ~/GigabrainFieldGuide && echo "Download OK. Next, run: cd ~/GigabrainFieldGuide && sudo ./gigafrost" && echo "Done."
 ```
 
 It prints `Done.` Running it again later updates the tool to the newest version (your answers and settings on the server are kept).

@@ -23,7 +23,7 @@ Never invent values and never use example values from this file.
 1. Run the person's SSH command with a harmless test, e.g. `<their ssh command> 'hostname'`. If it fails, show them the exact error and ask for a corrected command (see "Help the person" below). Do not continue without working SSH.
 2. Find the network your session comes from: `<ssh> 'echo $SSH_CONNECTION'`. The first field is your address; its /24 is the default for question 3 (e.g. `10.0.0.17` gives `10.0.0.0/24`). If the person chose the default, tell them the value you will use.
 3. Download the tool (public, no token):
-   `<ssh> 'mkdir -p ~/GigabrainFieldGuide && curl -fsSL https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C ~/GigabrainFieldGuide'`
+   `<ssh> 'mkdir -p ~/GigabrainFieldGuide && curl -fsSL https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C ~/GigabrainFieldGuide && echo "Download OK. Next, run: cd ~/GigabrainFieldGuide && sudo ./gigafrost"'`
 
 From now on, **every** server command has this form (only the part after `sudo ./gigafrost` changes):
 
