@@ -1,0 +1,13 @@
+Giga Frost
+Copyright 2026 Gigabrain SA (RF) (Pty) Ltd
+
+Giga Frost is a modified build of Bifrost (https://github.com/maximhq/bifrost),
+tag transports/v2.4.0, licensed under the Apache License, Version 2.0
+(see LICENSE-bifrost-Apache-2.0 and THIRD_PARTY_NOTICES-bifrost.md).
+
+Changes made by Gigabrain: the web console is restyled and renamed
+("Giga Frost"); upsell-only navigation entries are hidden by default.
+The full list of changed files is in giga-frost-changes.patch.
+Gateway, routing and security behaviour are those of upstream Bifrost v2.4.0.
+
+"Bifrost" is a name of its upstream authors; Giga Frost is not endorsed by them.
