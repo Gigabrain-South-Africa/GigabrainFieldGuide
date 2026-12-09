@@ -22,7 +22,7 @@ Models served: **Qwen3.8-27B (FP8)** and **Qwen4-35B-A3B (FP8)**, both Apache-2.
 
 ## Quick start
 
-Get the tool onto the server with a GitHub token (classic, `repo` + `read:packages`) or the offline zip. The exact one-line download is in [docs/field-guide.md](docs/field-guide.md), section 2. Then:
+Get the tool onto the server with a GitHub token (classic, `repo`) or the offline zip. The exact one-line download is in [docs/field-guide.md](docs/field-guide.md), section 2. Then:
 
 ```bash
 cd ~/GigabrainFieldGuide

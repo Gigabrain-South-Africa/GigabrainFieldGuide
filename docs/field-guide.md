@@ -57,7 +57,7 @@ ssh -i mykey.pem ubuntu@209.61.41.169
 
 **Get the tool.** Your Gigabrain contact gives you **one** of these:
 
-**A. A GitHub token** (you were invited to the repository). Make it once, on github.com: your photo → **Settings** → **Developer settings** → **Personal access tokens** → **Tokens (classic)** → **Generate new token (classic)**. Tick **`repo`** and **`read:packages`**, set an expiry (e.g. 7 days), **Generate**, and copy the token. The same token is used again in step 7.
+**A. A GitHub token** (you were invited to the repository). Make it once, on github.com: your photo → **Settings** → **Developer settings** → **Personal access tokens** → **Tokens (classic)** → **Generate new token (classic)**. Tick only **`repo`**, set an expiry (e.g. 7 days), **Generate**, and copy the token. You need it only for this download.
 
 Then copy this whole line, paste it into the server window and press Enter. Paste your token when it asks (nothing shows while you paste; that is normal) and press Enter:
 
