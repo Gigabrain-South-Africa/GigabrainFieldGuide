@@ -20,6 +20,38 @@ You do not copy and paste commands. A setup tool takes you through each step, as
 
 Models served: **Qwen3.8-27B (FP8)** and **Qwen4-35B-A3B (FP8)**, both Apache-2.0.
 
+## Agentic setup
+
+Let an AI agent (Claude Code, Codex, Qwen Code or similar) run the whole setup for you. The agent needs a terminal that can SSH to the server. Fill in the values in angle brackets, then paste the prompt into your agent:
+
+```text
+Set up my GPU server as a private AI endpoint using the Gigabrain Field Guide.
+
+Instructions: https://raw.githubusercontent.com/Gigabrain-South-Africa/GigabrainFieldGuide/main/AGENTS.md
+Read that file first and follow it exactly. Drive the setup only through the ./gigafrost tool.
+
+Server access:
+- SSH: ssh -i <path to key, e.g. ~/keys/mykey.pem> <user, e.g. ubuntu>@<server address>
+- Floating (public) IP of the server: <e.g. 203.0.113.10>
+- Private network that must keep SSH access after the firewall goes on: <e.g. 10.0.0.0/24>
+
+My answers:
+- First VPN user name: <e.g. ops-laptop>
+- Engine: <vllm or sglang>   Model: <27b or qwen4>   GPU cards: <e.g. 0,1>
+- Public HTTPS address: <no, OR yes: https://api.example.com>
+  If yes, the DNS A record points at the floating IP, and I have copied the certificate
+  and key to /tmp/fullchain.pem and /tmp/privkey.pem on the server.
+- The server may reboot when the tool needs it: <yes or no>
+
+Rules:
+- Stop and ask me before anything the instructions list as a human checkpoint.
+- Never print, log or repeat passwords, API keys, tokens or private keys.
+- When done, show me the output of: sudo ./gigafrost verify all
+  and tell me the address of the admin console and how to find the admin password.
+```
+
+The agent stops and asks you when it needs something only you can do, such as connecting the VPN app on your laptop. The admin password is generated on the server and never shown in the chat: read it there with `sudo grep GF_ADMIN_PASSWORD /etc/gigafrost/gigafrost.env`, or set your own with `sudo ./gigafrost setup gateway`.
+
 ## Quick start
 
 On the server (no account needed):
@@ -83,4 +115,4 @@ Every install uses the newest release available at the time you run it; `version
 
 ## For agents
 
-Read [`AGENTS.md`](AGENTS.md). In short: fill in `/etc/gigafrost/gigafrost.env`, then run `sudo GF_NONINTERACTIVE=1 ./gigafrost continue --all` and act on any FAIL line.
+Read [`AGENTS.md`](AGENTS.md). In short: export the answers as `GF_*` variables, run `sudo -E GF_NONINTERACTIVE=1 ./gigafrost continue` one step at a time, stop at the human checkpoints, act on any FAIL line, and finish with `sudo ./gigafrost verify all`.
