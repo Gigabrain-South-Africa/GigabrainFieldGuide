@@ -113,6 +113,9 @@ vpn_share() {
 }
 
 # True if any person has completed a WireGuard handshake in the last 3 minutes.
+# Is anyone logged in over SSH through the VPN right now?
+vpn_ssh_seen() { ss -Htn state established '( sport = :22 )' 2>/dev/null | grep -q " ${WG_NET//./\\.}\.[0-9]*:"; }
+
 vpn_any_handshake() {
   local now; now=$(date +%s)
   wg show "$WG_IF" latest-handshakes 2>/dev/null | awk -v n="$now" '$2>0 && n-$2<180 {f=1} END{exit !f}'

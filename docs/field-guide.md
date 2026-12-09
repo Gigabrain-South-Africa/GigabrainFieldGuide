@@ -165,6 +165,8 @@ The step list in the tool always matches this table: `sudo ./gigafrost steps`.
 2. In the app choose **Add Empty Tunnel** (Mac: **+** at the bottom left; Windows: the arrow next to **Add Tunnel**). Delete the text the app puts there, paste all the text between the dashed lines, give it a name, **Save**.
 3. Click **Activate**, then press Enter in the tool at "Is the VPN switched on?".
 
+**Hand-over to a new window.** Once the VPN is connected, the tool shows the command to log in over it, for example `ssh -o IPQoS=none -i <your key file> ubuntu@10.66.0.1`. Keep the first window open, run that command in a **new** terminal window, and wait: as soon as the tool sees your login arrive over the VPN it says **Your login over the VPN works** and tells you to type `sudo gigafrost` in the new window. That run turns the firewall on, so SSH only works over the VPN from then on. You can never lock yourself out this way: the firewall only goes on from a window that is already inside the VPN (or from the backup network you chose).
+
 The file is your key to the VPN: it is never written to a log. Show it again any time with `sudo gigafrost vpn show <name>`. Other ways: a phone QR code with `sudo gigafrost vpn show <name> --qr`, or a one-time download link with `sudo gigafrost vpn share <name>` (only with a public address from step 8).
 
 **Done when** the firewall is on, SSH is open only to the VPN and your chosen network, WireGuard runs and starts at boot, and your connection is still allowed. From now on you can log in with `ssh -i mykey.pem ubuntu@10.66.0.1` over the VPN.

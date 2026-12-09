@@ -76,6 +76,31 @@ if [[ ${GF_MODE:-run} == run ]]; then
     fi
   fi
 
+  # ---- hand-over: prove SSH over the VPN from a NEW window before the firewall closes the public way in
+  me=$(ssh_client_ip)
+  if [[ $GF_VPN_MODE == 1 && $GF_NONINTERACTIVE != 1 && -n $me ]] && ! ip_in_cidr "$me" "$GF_VPN_CIDR" && vpn_any_handshake; then
+    head1 "Test SSH over the VPN in a NEW window"
+    info "Keep THIS window open. On your laptop, open a NEW terminal window and log in over the VPN with:"
+    info ""
+    info "    ssh -o IPQoS=none -i <your key file> ${SUDO_USER:-ubuntu}@${WG_NET}.1"
+    info ""
+    info "It is the command you used to log in, with ${WG_NET}.1 (the server's VPN address) instead of $GF_PUBLIC_IP."
+    info "(Mac/Linux: Terminal, Cmd+N or File > New Window. Windows: open another PowerShell window.)"
+    while true; do
+      info "Waiting up to 3 minutes for your login over the VPN..."
+      for _ in $(seq 1 36); do vpn_ssh_seen && break; sleep 5; done
+      if vpn_ssh_seen; then
+        head1 "Your login over the VPN works"
+        info "Carry on in the NEW window. Type there:   sudo gigafrost"
+        info "It turns the firewall on (SSH only over the VPN from then on) and carries on with the next steps."
+        info "You can close this window now."
+        exit 0
+      fi
+      warn "No login over the VPN yet. Check the WireGuard app says Active, and that the command uses ${WG_NET}.1."
+      confirm "Keep waiting? (n = skip this test for now)" y || { warn "Skipped the VPN login test."; break; }
+    done
+  fi
+
   # ---- firewall: SSH only from the VPN (+ a private network the user names), never locking out this session
   me=$(ssh_client_ip)
   def_extra=none
