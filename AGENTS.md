@@ -1,0 +1,114 @@
+# AGENTS.md · Agentic deployment of the Giga Frost stack
+
+This file is for an AI agent (Claude Code, Codex, Qwen Code or similar) that deploys this repository on a server. A human operator gives you SSH access and a few answers. You drive the setup tool and stop for the human only at the points listed under **Human checkpoints**.
+
+The human guide is [docs/field-guide.md](docs/field-guide.md). Both guides describe the same tool, `./gigafrost`, so the commands and checks are identical.
+
+## 1. Goal and definition of done
+
+Deploy, on one Ubuntu server with **at least two NVIDIA L40S (48 GB)**:
+
+- an inference engine (vLLM or SGLang) serving Qwen3.8-27B or Qwen4-35B-A3B across two GPUs (tensor parallel 2);
+- the Giga Frost gateway in front of it (API keys, limits, no prompt logging);
+- an admin VPN, and an optional public HTTPS address with the customer's own certificate.
+
+**Done** means both of these hold:
+
+- `sudo ./gigafrost progress` shows every required step as `[done]`;
+- `sudo ./gigafrost verify all` ends with no FAIL line.
+
+Report the output of `verify all` to the human as evidence. Never claim done from your own reading of the logs.
+
+## 2. Rules
+
+1. **Use the tool, not ad-hoc commands.** Every change goes through `sudo ./gigafrost setup <step>`. Don't edit files in `/etc/gigafrost`, firewall rules, containers or packages by hand. If a step fails, read its FAIL lines and its log, fix the cause (usually an answer or a missing file), and re-run the step.
+2. **One step at a time, in order.** Run `continue`, or `setup <step>` for the next step `progress` shows. Don't skip a step that is not marked optional.
+3. **Non-interactive mode.** Export `GF_NONINTERACTIVE=1`. Every question is then answered from the environment or from `/etc/gigafrost/gigafrost.env`, and a missing answer with no default stops the step with a message naming the key. Provide answers as environment variables (table below).
+4. **Secrets.** Never print, log, commit or echo the admin password, API keys, HF token or the TLS private key. They live in `/etc/gigafrost/gigafrost.env` (root, mode 600) and `/etc/gigafrost/tls`. To test the API, read the key inside a single remote command, as the self-test does. Never copy it into your own output.
+5. **Do not lock yourself out.** The `vpn` step turns on a firewall that allows SSH only from the VPN range and from `GF_SSH_EXTRA_CIDR`. Set `GF_SSH_EXTRA_CIDR` to the private network your SSH session comes from (e.g. `10.0.0.0/24`). The step refuses to enable the firewall if your session would be blocked. Treat that refusal as a stop: don't work around it.
+6. **Reboots.** `preflight` (new kernel) and `driver` need a reboot. With `GF_AUTO_REBOOT=1` the tool reboots by itself. Otherwise ask the human. After a reboot, wait until SSH answers again, then run `continue`.
+7. **Latest releases.** The tool resolves the newest driver, Docker, engine images and model revisions at run time and records them in `/var/lib/gigafrost/versions.lock`. Never pin a version yourself.
+8. **Never inspect generated content beyond the self-test's pass/fail.**
+
+## 3. Answers (environment variables)
+
+| Key | Step | Meaning | Default / example |
+|---|---|---|---|
+| `GF_HOSTNAME` | preflight | Server host name | current name |
+| `GF_MODELS_DIR` | preflight | Where model files go | `/opt/models` |
+| `GF_VPN_MODE` | vpn | `1` = WireGuard set up here, `2` = customer's own VPN | `1` |
+| `GF_PUBLIC_IP` | vpn, https | Floating (public) IP. **Ask the human**; never auto-detect it (outbound IP often differs) | `203.0.113.10` |
+| `GF_VPN_FIRST_PERSON` | vpn | Name of the first VPN user (mode 1) | `ops-laptop` |
+| `GF_VPN_CIDR` | vpn | Customer VPN range (mode 2 only) | `10.8.0.0/24` |
+| `GF_SSH_EXTRA_CIDR` | vpn | Private network that may still SSH in, or `none` | your session's /24 |
+| `GF_ENGINE_GPUS` | gpu-link | Two card numbers | `0,1` |
+| `GF_ENGINE_MODELS` | models | `27b`, `qwen4` or `both` | `both` |
+| `GF_ENGINE_NAME` | engine | `vllm` or `sglang` | `vllm` |
+| `GF_ENGINE_MODEL_KEY` | engine | `27b` or `qwen4` (SGLang + qwen4 is refused on L40S) | `27b` |
+| `GF_ADMIN_USER` | gateway | Console admin user | `admin` |
+| `GF_ADMIN_PASSWORD` | gateway | Optional. If unset in non-interactive mode a strong one is generated and stored, never printed | (generated) |
+| `GF_HTTPS` | https | `yes` or `no` | `no` |
+| `GF_API_URL` | https | Public address | `https://api.example.com` |
+| `GF_TLS_CERT_SRC` / `GF_TLS_KEY_SRC` | https | Certificate (full chain) and key already copied to the server | `/tmp/fullchain.pem`, `/tmp/privkey.pem` |
+| `GF_AUTO_REBOOT` | preflight, driver | `1` = reboot without asking | `0` |
+
+## 4. Procedure
+
+```bash
+# 0. On the server, as a sudo user, in the repo folder
+cd ~/GigabrainFieldGuide
+export GF_NONINTERACTIVE=1 GF_PUBLIC_IP=<from human> GF_VPN_FIRST_PERSON=<name> GF_SSH_EXTRA_CIDR=<your /24>
+sudo -E ./gigafrost progress
+
+# 1. Run the next step, repeat until progress shows everything done
+sudo -E ./gigafrost continue        # one step; read the PASS/FAIL list each time
+#    after a reboot: reconnect, cd back, run continue again
+
+# 2. Final evidence
+sudo ./gigafrost verify all
+```
+
+Use `sudo -E` so your exported answers reach the tool. Once a step has run, its answers are saved, so later runs don't need the variables.
+
+| # | Step | Needs from the human | Typical time | Reboot |
+|---|---|---|---|---|
+| 0 | preflight | nothing | 10 min | maybe |
+| 1 | vpn | floating IP; someone to load the VPN file on a device (optional) | 5 min | no |
+| 2 | driver | nothing | 5 min | yes |
+| 3 | docker | nothing | 3 min | no |
+| 4 | gpu-link | nothing | 3 min (+10 min image download) | no |
+| 5 | models | nothing (HF token optional) | 15 to 40 min | no |
+| 6 | engine | nothing | 3 to 15 min | no |
+| 7 | gateway | access to the Giga Frost image (see 5) | 3 min | no |
+| 8 | https (optional) | address, DNS record, certificate + key files on the server | 10 min | no |
+| 9 | selftest | nothing | 3 min | no |
+
+`sudo ./gigafrost steps` and `tools/describe-steps` (JSON) give every step's questions and checks. They are generated from the scripts and are always current.
+
+## 5. Human checkpoints (stop and ask)
+
+| When | Ask for |
+|---|---|
+| Before `vpn` | The floating IP. Which private network should keep SSH access |
+| `vpn` step, guided WireGuard | Optional: a person to import the VPN file and confirm it connects (`sudo cat /etc/gigafrost/vpn/clients/<name>.conf`) |
+| Reboot needed, `GF_AUTO_REBOOT` not set | Permission to reboot |
+| `gateway` cannot get the image | The image is private on GitHub Packages (`ghcr.io/gigabrain-south-africa/giga-frost`). Ask for a GitHub user + token with `read:packages`, or for the image file `giga-frost-<version>.tar` copied to `/tmp` |
+| Before `https` | Whether a public address is wanted. If yes: the address, confirmation that the DNS A record points to the floating IP, and the certificate + key copied to `/tmp` |
+| Any step fails twice with the same FAIL line | The FAIL line and the newest log in `/var/log/gigafrost/` |
+
+## 6. Interpreting failures
+
+- Every FAIL line says what is wrong in plain words. The log of the run is printed at the start (`log: /var/log/gigafrost/<step>-<time>.log`).
+- `x <message>` lines are hard stops. Nothing after them ran. They name the fix and usually the command to re-run.
+- A wrong saved answer: export the corrected variable and run `sudo -E ./gigafrost setup <step>`. In non-interactive mode the environment value wins over the saved one only if you also remove the saved line, so do both: `sudo sed -i '/^GF_KEY=/d' /etc/gigafrost/gigafrost.env`.
+- Engine failures: the step shows the engine's last log lines. Out of GPU memory means something else is on the cards (`nvidia-smi`), or `GF_ENGINE_FLAGS` in `/etc/gigafrost/engine.env` needs a lower memory fraction.
+- Known traps on this hardware are recorded in the field guide's troubleshooting table and in the step scripts' comments.
+
+## 7. Afterwards
+
+- API: `http(s)://<address>/v1`, OpenAI format.
+  - Model name: `qwen3.8-27b` or `qwen4-35b-a3b`.
+  - Keys: send them in `Authorization: Bearer`.
+  - `max_tokens`: use at least 2000, because both models think before answering.
+- Admin console: SSH tunnel `-L 8080:127.0.0.1:8080`, then http://localhost:8080.
+- Optional speed test, not part of setup and only when the server is idle: `sudo tools/benchmark.sh` (stops the engine for about 25 minutes).
