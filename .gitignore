@@ -1,0 +1,5 @@
+# never commit answers, keys or logs
+*.env
+!*.env.example
+logs/
+*.log

@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Print every setup step as structured data, read straight from stages/*.sh.
+
+This is the single source for both guides:
+  - docs/USER-GUIDE.md  (people): title, why, time, the questions asked, what "done" looks like
+  - AGENTS.md           (agents): config keys to pre-fill, the exact checks, the command per step
+Usage:  tools/describe-steps            -> JSON
+        tools/describe-steps --markdown -> a step table for the guides
+"""
+import json, pathlib, re, sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+ASK = re.compile(r'^\s*ask\s+(\w+)\s+"([^"]+)"\s+"([^"]*)"', re.M)
+CHECK = re.compile(r'^\s*check\s+"([^"]+)"', re.M)
+REQ = re.compile(r'^\s*require_stage\s+(\d+)', re.M)
+
+def field(text, name):
+    m = re.search(rf'^# {name}: (.*)$', text, re.M)
+    return m.group(1).strip() if m else ""
+
+steps = []
+for f in sorted((ROOT / "stages").glob("[0-9][0-9]-*.sh")):
+    t = f.read_text()
+    steps.append({
+        "number": int(f.name[:2]),
+        "step": field(t, "STEP"),
+        "title": field(t, "TITLE"),
+        "time": field(t, "TIME"),
+        "why": field(t, "WHY"),
+        "requires": [int(x) for x in REQ.findall(t)],
+        "questions": [{"key": k, "question": q, "default": d} for k, q, d in ASK.findall(t)],
+        "checks": CHECK.findall(t),
+        "command": f"sudo ./gigafrost setup {field(t, 'STEP')}",
+        "verify": f"sudo ./gigafrost verify {field(t, 'STEP')}",
+        "file": str(f.relative_to(ROOT)),
+    })
+
+if "--markdown" in sys.argv:
+    print("| # | Step | What it does | Time | Questions |\n|---|------|--------------|------|-----------|")
+    for s in steps:
+        qs = "; ".join(q["question"] for q in s["questions"]) or "none"
+        print(f"| {s['number']} | `{s['step']}` | {s['title']} | {s['time']} | {qs} |")
+else:
+    json.dump({"steps": steps}, sys.stdout, indent=2); print()

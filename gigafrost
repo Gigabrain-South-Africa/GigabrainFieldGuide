@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Gigabrain Field Guide · GigaFrost setup
+#
+#   sudo ./gigafrost                  guided mode: shows your progress and offers the next step
+#   sudo ./gigafrost progress         where this server is: which steps are done
+#   sudo ./gigafrost continue         do the next step that is not done yet
+#   sudo ./gigafrost continue --all   keep going until every step is done (stops at the first problem)
+#   sudo ./gigafrost setup <step>     do (or redo) one step, e.g.  setup driver
+#   sudo ./gigafrost verify <step>    check one step without changing anything, e.g.  verify engine
+#   sudo ./gigafrost verify all       check every step that is done
+#   sudo ./gigafrost steps            list every step with what it does and how long it takes
+#   sudo ./gigafrost help             this text
+#
+# Steps can be named (driver) or numbered (1). Answers to questions are kept in
+# /etc/gigafrost/gigafrost.env. Agents: fill that file in first and set GF_NONINTERACTIVE=1.
+source "$(dirname "$(readlink -f "$0")")/lib/common.sh"
+
+step_files() { ls "$GF_ROOT"/stages/[0-9][0-9]-*.sh | sort; }
+meta()       { sed -n "s/^# $2: //p" "$1" | head -1; }          # meta FILE FIELD
+step_id()    { basename "$1" | cut -c1-2; }
+step_name()  { meta "$1" STEP; }
+resolve() {  # name or number -> file
+  local want=${1,,} f
+  [[ $want =~ ^[0-9]+$ ]] && want=$(printf '%02d' "$((10#$want))")
+  for f in $(step_files); do
+    [[ $(step_id "$f") == "$want" || $(step_name "$f") == "$want" ]] && { echo "$f"; return 0; }
+  done
+  die "There is no step called '$1'. See the list with: sudo ./gigafrost steps"
+}
+next_file() { local f; for f in $(step_files); do stage_passed "$(step_id "$f")" || { echo "$f"; return 0; }; done; return 1; }
+
+show_progress() {
+  local f id n=0 done=0
+  head1 "Progress on $(hostname)"
+  for f in $(step_files); do
+    id=$(step_id "$f"); n=$((n+1))
+    if stage_passed "$id"; then done=$((done+1))
+      printf '  %s[done]%s  %-10s %s\n' "$C_OK" "$C_OFF" "$(step_name "$f")" "$(meta "$f" TITLE)"
+    else
+      printf '  [    ]  %-10s %s\n' "$(step_name "$f")" "$(meta "$f" TITLE)"
+    fi
+  done
+  info ""; info "$done of $n steps done."
+}
+show_steps() {
+  local f
+  head1 "Steps"
+  for f in $(step_files); do
+    printf '\n  %s%s · %s%s  (%s)\n' "$C_HEAD" "$(step_name "$f")" "$(meta "$f" TITLE)" "$C_OFF" "$(meta "$f" TIME)"
+    printf '    %s\n' "$(meta "$f" WHY)"
+  done
+}
+do_step() {  # do_step FILE run|check
+  GF_MODE=$2 bash "$1"
+}
+
+require_root "$@"
+load_conf
+cmd=${1:-guided}; shift || true
+case $cmd in
+  guided)
+    show_progress
+    if f=$(next_file); then
+      info ""; info "Next: $(step_name "$f") · $(meta "$f" TITLE) ($(meta "$f" TIME))"
+      info "$(meta "$f" WHY)"
+      if confirm "Start this step now?" y; then do_step "$f" run; else info "Nothing changed. Run 'sudo ./gigafrost' again when you are ready."; fi
+    else info "Every step is done. Check the whole server any time with: sudo ./gigafrost verify all"; fi ;;
+  progress|status) show_progress ;;
+  continue|next)
+    if [[ ${1-} == --all ]]; then
+      while f=$(next_file); do do_step "$f" run; done; info "Every step is done."
+    elif f=$(next_file); then do_step "$f" run
+    else info "Every step is done."; fi ;;
+  setup|run)   [[ -n ${1-} ]] || die "Which step? e.g. sudo ./gigafrost setup driver"; f=$(resolve "$1") || exit 1; do_step "$f" run ;;
+  verify|check)
+    [[ -n ${1-} ]] || die "Which step? e.g. sudo ./gigafrost verify driver   (or: verify all)"
+    if [[ $1 == all ]]; then
+      rc=0; for f in $(step_files); do stage_passed "$(step_id "$f")" && { do_step "$f" check || rc=1; }; done; exit $rc
+    else f=$(resolve "$1") || exit 1; do_step "$f" check; fi ;;
+  steps) show_steps ;;
+  help|-h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) warn "Unknown command '$cmd'."; sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac
