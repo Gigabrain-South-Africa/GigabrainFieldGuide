@@ -36,6 +36,7 @@ vpn_add() {
 [Interface]
 PrivateKey = $key
 Address = $ip/32
+MTU = 1380
 
 [Peer]
 PublicKey = $(vpn_server_pub)

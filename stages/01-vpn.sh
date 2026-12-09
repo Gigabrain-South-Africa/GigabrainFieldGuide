@@ -35,8 +35,10 @@ if [[ ${GF_MODE:-run} == run ]]; then
     [[ -f /etc/wireguard/$WG_IF.key ]] || (umask 077; wg genkey > "/etc/wireguard/$WG_IF.key")
     if [[ ! -f $WG_CONF ]]; then
       umask 077
-      printf '[Interface]\nAddress = %s.1/24\nListenPort = %s\nPostUp = wg set %%i private-key /etc/wireguard/%s.key\n' "$WG_NET" "$WG_PORT" "$WG_IF" > "$WG_CONF"
+      printf '[Interface]\nAddress = %s.1/24\nListenPort = %s\nMTU = 1380\nPostUp = wg set %%i private-key /etc/wireguard/%s.key\n' "$WG_NET" "$WG_PORT" "$WG_IF" > "$WG_CONF"
     fi
+    # Safe tunnel packet size for any internet path (older installs get it added here).
+    grep -q '^MTU' "$WG_CONF" || { sed -i '/^ListenPort/a MTU = 1380' "$WG_CONF"; systemctl is-active -q "wg-quick@$WG_IF" && run systemctl restart "wg-quick@$WG_IF"; }
     run systemctl enable --now "wg-quick@$WG_IF"
     save_conf GF_VPN_CIDR "$WG_NET.0/24"
 
