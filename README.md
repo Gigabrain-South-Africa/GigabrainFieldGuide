@@ -22,7 +22,13 @@ Models served: **Qwen3.8-27B (FP8)** and **Qwen4-35B-A3B (FP8)**, both Apache-2.
 
 ## Quick start
 
-Get the tool onto the server with a GitHub token (classic, `repo`) or the offline zip. The exact one-line download is in [docs/field-guide.md](docs/field-guide.md), section 2. Then:
+On the server (no account needed):
+
+```bash
+mkdir -p ~/GigabrainFieldGuide && curl -fsSL https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C ~/GigabrainFieldGuide
+```
+
+No internet on the server: use the offline zip (`tools/make-kit --with-image`), see [docs/field-guide.md](docs/field-guide.md) section 2. Then:
 
 ```bash
 cd ~/GigabrainFieldGuide

@@ -55,7 +55,8 @@ Report the output of `verify all` to the human as evidence. Never claim done fro
 ## 4. Procedure
 
 ```bash
-# 0. On the server, as a sudo user, in the repo folder
+# 0. On the server, as a sudo user: get the tool (public, no token), then work in its folder
+mkdir -p ~/GigabrainFieldGuide && curl -fsSL https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C ~/GigabrainFieldGuide
 cd ~/GigabrainFieldGuide
 export GF_NONINTERACTIVE=1 GF_PUBLIC_IP=<from human> GF_VPN_FIRST_PERSON=<name> GF_SSH_EXTRA_CIDR=<your /24>
 sudo -E ./gigafrost progress

@@ -61,17 +61,15 @@ ssh -i mykey.pem ubuntu@209.61.41.169
   `icacls mykey.pem /inheritance:r /grant:r "$($env:USERNAME):R"`
 - Mac or Linux, the same error: run once `chmod 600 mykey.pem`.
 
-**Get the tool.** Your Gigabrain contact gives you **one** of these:
-
-**A. A GitHub token** (you were invited to the repository). Make it once, on github.com: your photo → **Settings** → **Developer settings** → **Personal access tokens** → **Tokens (classic)** → **Generate new token (classic)**. Tick only **`repo`**, set an expiry (e.g. 7 days), **Generate**, and copy the token. You need it only for this download.
-
-Then copy this whole line, paste it into the server window and press Enter. Paste your token when it asks (nothing shows while you paste; that is normal) and press Enter:
+**Get the tool.** On the server, copy this line, paste it and press Enter (no account or token needed):
 
 ```
-read -rsp "Paste your GitHub token, then press Enter: " T; echo; curl -fsSL -H "Authorization: Bearer $T" -o /tmp/gf.tgz https://api.github.com/repos/Gigabrain-South-Africa/GigabrainFieldGuide/tarball/main && mkdir -p ~/GigabrainFieldGuide && tar xzf /tmp/gf.tgz --strip-components=1 -C ~/GigabrainFieldGuide && rm -f /tmp/gf.tgz && echo "Done. Now type: cd ~/GigabrainFieldGuide" || echo "Download refused. Check the token has 'repo' ticked and that you accepted the GitHub invitation."; unset T
+mkdir -p ~/GigabrainFieldGuide && curl -fsSL https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C ~/GigabrainFieldGuide && echo "Done."
 ```
 
-**B. A zip file** (`GigabrainFieldGuide.zip`, no GitHub needed). On **your laptop**, open the terminal in the folder that holds the zip and your key, and run `scp -i mykey.pem GigabrainFieldGuide.zip ubuntu@<server address>:~/` (the `:~/` puts it in your home folder on the server). Then **on the server** run: `cd ~ && sudo apt-get install -y unzip && unzip -o GigabrainFieldGuide.zip`.
+It prints `Done.` Running it again later updates the tool to the newest version (your answers and settings on the server are kept).
+
+**No internet on the server?** Ask your Gigabrain contact for `GigabrainFieldGuide.zip` (it also contains the gateway images). On **your laptop**, in the folder with the zip and your key: `scp -i mykey.pem GigabrainFieldGuide.zip ubuntu@<server address>:~/`. Then **on the server**: `cd ~ && sudo apt-get install -y unzip && unzip -o GigabrainFieldGuide.zip`.
 
 Then start:
 
@@ -395,7 +393,6 @@ curl https://api.yourcompany.com/v1/chat/completions \
 | API answers 524 (public address) | Answer took over 100 s through Cloudflare; use streaming |
 | `Stopped after 3 tries` | Nothing was changed. Run the same command again and type an answer the message allows |
 | `The Giga Frost gateway image could not be downloaded` | The server cannot reach `ghcr.io`. Allow outbound HTTPS to `ghcr.io` and `pkg-containers.githubusercontent.com`, or copy `giga-frost-<version>.tar` from your Gigabrain contact to `/tmp` on the server, then `sudo ./gigafrost setup gateway` |
-| `GitHub refused that user name and token` | The token needs the `read:packages` scope (classic token) and your GitHub account must be a member of Gigabrain-South-Africa. Make a new token, then `sudo ./gigafrost setup gateway` |
 | `... Cloudflare Origin certificate ... GREY (DNS only)` | In Cloudflare DNS click the record's grey cloud so it turns orange (Proxied), or use a public certificate. Then `sudo ./gigafrost setup https` |
 | `Cannot read /tmp/....pem` | Copy the certificate files to the server first (step 8, "Before you start"), then `setup https` |
 | `certificate and the private key do not belong together` / `not for <your address>` / `has expired` | You copied the wrong files. Get the matching certificate + key for your address, copy them, `setup https` |
