@@ -276,6 +276,7 @@ The container is hardened: it runs as a normal user, with a read-only file syste
 | Admin user name for the gateway console | Press Enter for `admin`, or your own |
 | Admin password (typed twice, hidden) | At least 16 characters, with upper- and lower-case letters, a number and a special character (e.g. `!` or `-`); no spaces, and not containing "admin", "gigafrost", "bifrost", "password" or the server name. Store it in your password manager |
 | Change the admin password? | Only asked on `setup gateway` re-runs. `y` to set a new one |
+| Type the word saved once the password is in your password manager | Store the password first (password manager), then type `saved`. **The step does not finish without this**: nobody can sign in to the console without the password |
 
 **The admin console** opens in your browser at the address from step 8 (next step). Sign in as `admin` (or your own user name) with the admin password you chose here. Create an API key for each app or person under **Virtual Keys**, choose the models it may use and its limits. Keys made in the console can be lost when the gateway restarts. Keep a copy, and re-check them after every `setup gateway`.
 
@@ -393,6 +394,9 @@ curl https://api.yourcompany.com/v1/chat/completions \
 | API answers 401 | Missing or wrong API key |
 | API answers 429 | That key's rate limit; wait or raise it in the console |
 | API answers 524 (public address) | Answer took over 100 s through Cloudflare; use streaming |
+| `Human checkpoint: a person must read the admin password` (agent setup) | Run `sudo grep ^GF_ADMIN_PASSWORD= /etc/gigafrost/gigafrost.env` on the server yourself, store it in your password manager, then tell your agent it is saved |
+| `Stopped: the password must be saved before you continue` | Save the password (see it with `sudo grep ^GF_ADMIN_PASSWORD= /etc/gigafrost/gigafrost.env`), then `sudo ./gigafrost setup gateway` and type `saved` |
+| `Could not download a test image from Docker Hub` | The server cannot reach Docker Hub right now. Wait a minute and run `sudo ./gigafrost setup docker`; if it keeps failing, allow outbound HTTPS to `registry-1.docker.io` |
 | `Stopped after 3 tries` | Nothing was changed. Run the same command again and type an answer the message allows |
 | `The Giga Frost gateway image could not be downloaded` | The server cannot reach `ghcr.io`. Allow outbound HTTPS to `ghcr.io` and `pkg-containers.githubusercontent.com`, or copy `giga-frost-<version>.tar` from your Gigabrain contact to `/tmp` on the server, then `sudo ./gigafrost setup gateway` |
 | `... Cloudflare Origin certificate ... GREY (DNS only)` | In Cloudflare DNS click the record's grey cloud so it turns orange (Proxied), or use a public certificate. Then `sudo ./gigafrost setup https` |

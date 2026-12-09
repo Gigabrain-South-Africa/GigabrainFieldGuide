@@ -81,7 +81,7 @@ Press Enter to accept a suggested answer. What you need to do yourself:
 | 4 · GPU pair | Press Enter for cards `0,1`. |
 | 5 · Models | Press Enter for both models. Press Enter to skip the Hugging Face token. This is the long wait (15 to 40 min); closing the window does not stop it. |
 | 6 · AI engine | Press Enter for `vllm` and `27b`. |
-| 7 · Gateway | Press Enter for user `admin`, then choose an **admin password** (16+ characters, a capital, a number, a symbol) and type it twice. Keep it safe. |
+| 7 · Gateway | Press Enter for user `admin`, then choose an **admin password** (16+ characters, a capital, a number, a symbol) and type it twice. **Put it in your password manager now:** the step only finishes when you type `saved`. |
 | 8 · Address | `no` = the API and admin console are at `https://10.66.0.1`, over the VPN only. `yes` = your own address: first point its DNS A record at the floating IP and copy the two certificate files to the server (`scp -i mykey.pem fullchain.pem privkey.pem ubuntu@<server>:/tmp/`), then type the address and press Enter for the file paths. |
 | 9 · Self-test | Nothing. The API pauses for about a minute while it tests a restart. |
 

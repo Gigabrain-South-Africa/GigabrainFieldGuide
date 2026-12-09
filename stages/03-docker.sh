@@ -42,7 +42,10 @@ PY"
   record_version docker "$(docker --version | awk '{print $3}' | tr -d ,)"
   record_version docker-compose "$(docker compose version --short)"
   record_version nvidia-container-toolkit "$(nvidia-ctk --version | awk '/version/{print $NF; exit}')"
-  run docker pull -q ubuntu:latest
+  # Docker Hub sometimes times out for a moment: try 3 times before giving up.
+  for i in 1 2 3; do run docker pull -q ubuntu:latest && break
+    [[ $i == 3 ]] && die "Could not download a test image from Docker Hub (registry-1.docker.io) after 3 tries. Check the server can reach it (outbound HTTPS), wait a minute and run: sudo ./gigafrost setup docker"
+    warn "Docker Hub did not answer; trying again in 20 seconds ($i of 3)."; sleep 20; done
 fi
 
 head1 "Checking: docker"

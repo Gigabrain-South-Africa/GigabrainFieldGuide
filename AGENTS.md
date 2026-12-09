@@ -99,21 +99,22 @@ Report the output of `verify all` to the human as evidence. Never claim done fro
 ```bash
 # 0. On the server, as a sudo user, in the tool folder (downloaded in section 0)
 cd ~/GigabrainFieldGuide
-# Fill these from the person's answers in section 0 (2, 4, 3, 6, 5, 7, 8):
-export GF_NONINTERACTIVE=1 GF_PUBLIC_IP=... GF_VPN_FIRST_PERSON=... GF_SSH_EXTRA_CIDR=... GF_ENGINE_GPUS=... \
-       GF_ENGINE_NAME=... GF_ENGINE_MODEL_KEY=... GF_ENGINE_MODELS=<same as GF_ENGINE_MODEL_KEY> GF_HTTPS=... GF_AUTO_REBOOT=...
-# only if GF_HTTPS=yes: GF_API_URL=https://... GF_TLS_CERT_SRC=/tmp/fullchain.pem GF_TLS_KEY_SRC=/tmp/privkey.pem
-sudo -E ./gigafrost progress
+# Write the person's answers from section 0 into a file, one KEY=value per line, no spaces, no secrets:
+#   GF_NONINTERACTIVE=1 GF_PUBLIC_IP GF_VPN_FIRST_PERSON GF_SSH_EXTRA_CIDR GF_ENGINE_GPUS GF_ENGINE_NAME
+#   GF_ENGINE_MODEL_KEY GF_ENGINE_MODELS (same as GF_ENGINE_MODEL_KEY) GF_HTTPS GF_AUTO_REBOOT
+#   and only if GF_HTTPS=yes: GF_API_URL GF_TLS_CERT_SRC=/tmp/fullchain.pem GF_TLS_KEY_SRC=/tmp/privkey.pem
+nano ~/gf-answers.env; chmod 600 ~/gf-answers.env
+sudo env $(cat ~/gf-answers.env) ./gigafrost progress
 
 # 1. Run the next step, repeat until progress shows everything done
-sudo -E ./gigafrost continue        # one step; read the PASS/FAIL list each time
+sudo env $(cat ~/gf-answers.env) ./gigafrost continue        # one step; read the PASS/FAIL list each time
 #    after a reboot: reconnect, cd back, run continue again
 
 # 2. Final evidence
 sudo ./gigafrost verify all
 ```
 
-Use `sudo -E` so your exported answers reach the tool. Once a step has run, its answers are saved, so later runs don't need the variables.
+Pass the answers with `sudo env $(cat ~/gf-answers.env) ./gigafrost ...`. Do not rely on `sudo -E`: Ubuntu 26.04 uses sudo-rs, which drops your exported variables. Once a step has run, its answers are saved, so later runs don't need the variables.
 
 | # | Step | Needs from the human | Typical time | Reboot |
 |---|---|---|---|---|
@@ -138,6 +139,7 @@ Use `sudo -E` so your exported answers reach the tool. Once a step has run, its 
 | `vpn` step, guided WireGuard | Optional: a person to import the VPN file and confirm it connects (`sudo cat /etc/gigafrost/vpn/clients/<name>.conf`) |
 | Before `preflight` and `driver` | Permission for the server to reboot (non-interactive mode reboots automatically) |
 | `gateway` cannot get the image | The image is public (`ghcr.io/gigabrain-south-africa/giga-frost`): the server needs outbound HTTPS to ghcr.io and pkg-containers.githubusercontent.com. If that is blocked, ask for the image file `giga-frost-<version>.tar` copied to `/tmp` |
+| After `gateway` (**mandatory, never skip**) | The step stops with `Human checkpoint: a person must read the admin password`. Tell the person to run `sudo grep ^GF_ADMIN_PASSWORD= /etc/gigafrost/gigafrost.env` on the server themselves and store it in their password manager. Wait until they confirm in their own words that it is saved. Only then add `GF_ADMIN_PASSWORD_SAVED=saved` to the answers file and run `setup gateway` again. Never read, print or relay the password yourself, and never set this answer without their confirmation |
 | Before `https` | Whether a public address is wanted. If yes: the address, confirmation that the DNS A record points to the floating IP, and the certificate + key copied to `/tmp` |
 | Any step fails twice with the same FAIL line | The FAIL line and the newest log in `/var/log/gigafrost/` |
 
@@ -145,7 +147,7 @@ Use `sudo -E` so your exported answers reach the tool. Once a step has run, its 
 
 - Every FAIL line says what is wrong in plain words. The log of the run is printed at the start (`log: /var/log/gigafrost/<step>-<time>.log`).
 - `x <message>` lines are hard stops. Nothing after them ran. They name the fix and usually the command to re-run.
-- A wrong saved answer: export the corrected variable and run `sudo -E ./gigafrost setup <step>`. In non-interactive mode the environment value wins over the saved one only if you also remove the saved line, so do both: `sudo sed -i '/^GF_KEY=/d' /etc/gigafrost/gigafrost.env`.
+- A wrong saved answer: export the corrected variable and run `sudo env $(cat ~/gf-answers.env) ./gigafrost setup <step>`. In non-interactive mode the environment value wins over the saved one only if you also remove the saved line, so do both: `sudo sed -i '/^GF_KEY=/d' /etc/gigafrost/gigafrost.env`.
 - Engine failures: the step shows the engine's last log lines. Out of GPU memory means something else is on the cards (`nvidia-smi`), or `GF_ENGINE_FLAGS` in `/etc/gigafrost/engine.env` needs a lower memory fraction.
 - Known traps on this hardware are recorded in the field guide's troubleshooting table and in the step scripts' comments.
 

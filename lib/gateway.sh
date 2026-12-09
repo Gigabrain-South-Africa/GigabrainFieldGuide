@@ -41,7 +41,7 @@ ask_admin_password() {
     if [[ -z ${GF_ADMIN_PASSWORD-} ]]; then
       # Agent/unattended install: generate a strong password, store it root-only, never print it.
       local gen; gen="Gf-$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 24)-$(( RANDOM % 90 + 10 ))!"
-      save_conf GF_ADMIN_PASSWORD "$gen"
+      save_conf GF_ADMIN_PASSWORD "$gen"; forget_password_saved
       info "Generated a strong admin password and stored it in $GF_CONF (root only). It is not shown here."
       info "To see it: sudo grep ^GF_ADMIN_PASSWORD= $GF_CONF   To choose your own: sudo ./gigafrost setup gateway (in a normal terminal)."
       return 0
@@ -58,12 +58,36 @@ ask_admin_password() {
     probs=$(password_problems "$p1")
     if [[ -z $probs ]]; then
       read -r -s -p "  ? Type it again: " p2 </dev/tty 2>/dev/null || die "No answer received. Nothing was changed."; echo
-      [[ $p1 == "$p2" ]] && { save_conf GF_ADMIN_PASSWORD "$p1"; return 0; }
+      [[ $p1 == "$p2" ]] && { save_conf GF_ADMIN_PASSWORD "$p1"; forget_password_saved; return 0; }
       warn "The two passwords are different."
     else
       warn "That password is not strong enough: ${probs//$'\n'/; }."
     fi
     tries=$((tries+1)); [[ $tries -ge 3 ]] && die "Stopped after 3 tries. Nothing was changed. Run the step again when you are ready."
+  done
+}
+
+forget_password_saved() { sed -i '/^GF_ADMIN_PASSWORD_SAVED=/d' "$GF_CONF" 2>/dev/null; unset GF_ADMIN_PASSWORD_SAVED; }
+
+# confirm_password_saved: the step is not done until a PERSON confirms the admin password is stored safely.
+# Interactive: they must type "saved". Unattended: the step stops at this checkpoint (see AGENTS.md).
+confirm_password_saved() {
+  [[ ${GF_ADMIN_PASSWORD_SAVED-} == saved ]] && { save_conf GF_ADMIN_PASSWORD_SAVED saved; return 0; }
+  head1 "IMPORTANT: save the admin password now"
+  info "You need this password to sign in to the Giga Frost console (user '$GF_ADMIN_USER')."
+  info "Store it in your password manager NOW. If you lose it, nobody can sign in until it is reset on this server."
+  info "To see the password on this server:  sudo grep ^GF_ADMIN_PASSWORD= $GF_CONF"
+  if [[ $GF_NONINTERACTIVE == 1 ]]; then
+    die "Human checkpoint: a person must read the admin password with the command above, store it safely, and confirm. Then run this step again with GF_ADMIN_PASSWORD_SAVED=saved. Nothing else is needed; the gateway is already running."
+  fi
+  local ans tries=0
+  while true; do
+    read -r -p "  ? Type the word saved once the password is in your password manager: " ans </dev/tty 2>/dev/null \
+      || die "No answer received (the input closed). The gateway runs, but this step is not done until you confirm the password is saved: sudo ./gigafrost setup gateway"
+    [[ ${ans,,} =~ ^[[:space:]]*saved[[:space:]]*$ ]] && { save_conf GF_ADMIN_PASSWORD_SAVED saved; info "Thank you. Password confirmed as saved."; return 0; }
+    tries=$((tries+1))
+    [[ $tries -ge 3 ]] && die "Stopped: the password must be saved before you continue. The gateway runs. Save the password, then run: sudo ./gigafrost setup gateway"
+    warn "Please save the password first, then type the word saved (not y or yes)."
   done
 }
 

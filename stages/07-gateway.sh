@@ -110,9 +110,11 @@ if [[ ${GF_MODE:-run} == run ]]; then
   fi
   info "Forgot the password? On this server: sudo grep ^GF_ADMIN_PASSWORD= $GF_CONF"
   info "Change it: sudo ./gigafrost setup gateway (answer y to 'Change the admin password?')."
+  confirm_password_saved
 fi
 
 head1 "Checking: gateway"
+check "A person confirmed the admin password is saved"  bash -c "grep -q '^GF_ADMIN_PASSWORD_SAVED=saved$' '$GF_CONF'"
 M=${GF_GATEWAY_MODEL-}
 C=$GF_GATEWAY_NAME
 export GF_ADMIN_USER GF_ADMIN_PASSWORD GF_SELFTEST_KEY GF_GATEWAY_RATECHECK_KEY
