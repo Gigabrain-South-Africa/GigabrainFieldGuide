@@ -81,7 +81,11 @@ save_conf() {  # save_conf KEY VALUE
 ask() {
   local k=$1 q=$2 def=${3-} re=${4-} hint=${5-} ans tries=0
   if [[ -n ${!k-} ]]; then
-    if [[ ${GF_EXPLICIT:-0} != 1 || $GF_NONINTERACTIVE == 1 ]]; then info "$q -> ${!k} (saved answer)"; return 0; fi
+    if [[ ${GF_EXPLICIT:-0} != 1 || $GF_NONINTERACTIVE == 1 ]]; then
+      # An answer given in the environment is saved too, so later runs need no variables.
+      grep -q "^$k=" "$GF_CONF" 2>/dev/null || save_conf "$k" "${!k}"
+      info "$q -> ${!k} (saved answer)"; return 0
+    fi
     def=${!k}
   fi
   if [[ $GF_NONINTERACTIVE == 1 ]]; then
