@@ -119,7 +119,7 @@ sudo ./gigafrost
 | 5 | `models` (`stages/05-models.sh`) | Downloads the models | 15 to 40 min | which models, optional HF token |
 | 6 | `engine` (`stages/06-engine.sh`) | Starts vLLM or SGLang with a model | 3 to 15 min | engine, model |
 | 7 | `gateway` (`stages/07-gateway.sh`) | Giga Frost gateway: keys, limits, console | ~3 min | admin user, admin password |
-| 8 | `https` (`stages/08-https.sh`) | *Optional:* public HTTPS address | ~10 min | yes/no, web address, certificate files |
+| 8 | `https` (`stages/08-https.sh`) | Address for the API and the admin console: public, or VPN only | ~2 to 10 min | yes/no; for public: web address, certificate files |
 | 9 | `selftest` (`stages/09-selftest.sh`) | Full end-to-end self-test | ~5 min | nothing |
 
 The step list in the tool always matches this table: `sudo ./gigafrost steps`.
@@ -166,7 +166,7 @@ The step list in the tool always matches this table: `sudo ./gigafrost steps`.
 - **Laptop, copy and paste (easiest):** run the `sudo cat ...` command it shows, copy the text that starts with `[Interface]`, then in WireGuard **Add empty tunnel**, replace the text with yours, **Save**, **Activate**.
 - **Laptop, file:** copy the file with `scp` as shown, then **Import tunnel(s) from file**.
 - **Phone:** **+**, **Scan from QR code**.
-- **Link:** `sudo ./gigafrost vpn share <name>` (after step 8 only).
+- **Link:** `sudo ./gigafrost vpn share <name>` (only with a public address from step 8).
 
 **Done when** the firewall is on, SSH is open only to the VPN and your chosen network, WireGuard runs and starts at boot, and your connection is still allowed. From now on you can log in with `ssh -i mykey.pem ubuntu@10.66.0.1` over the VPN.
 
@@ -267,7 +267,7 @@ A combination that the current engine release cannot run is refused with the rea
 - every API request needs a key;
 - each key has its own model list and rate limit;
 - prompts and answers are never logged;
-- the admin console requires a login and is reachable only from the server itself, so you use it through an SSH tunnel.
+- the admin console requires a login; after step 8 you open it in a browser at your address and sign in with the admin password.
 
 The container is hardened: it runs as a normal user, with a read-only file system, all extra privileges removed, memory limits, and the image pinned to the version installed.
 
@@ -279,13 +279,9 @@ The container is hardened: it runs as a normal user, with a read-only file syste
 | Admin password (typed twice, hidden) | At least 16 characters, with upper- and lower-case letters, a number and a special character (e.g. `!` or `-`); no spaces, and not containing "admin", "gigafrost", "bifrost", "password" or the server name. Store it in your password manager |
 | Change the admin password? | Only asked on `setup gateway` re-runs. `y` to set a new one |
 
-**Open the admin console** (over the VPN), from your laptop:
+**The admin console** opens in your browser at the address from step 8 (next step). Sign in as `admin` (or your own user name) with the admin password you chose here. Create an API key for each app or person under **Virtual Keys**, choose the models it may use and its limits. Keys made in the console can be lost when the gateway restarts. Keep a copy, and re-check them after every `setup gateway`.
 
-```
-ssh -i mykey.pem -L 8080:127.0.0.1:8080 ubuntu@10.66.0.1
-```
-
-Then open http://localhost:8080 in your browser and log in. Create an API key for each app or person under **Virtual Keys**, choose the models it may use and its limits. Keys made in the console can be lost when the gateway restarts. Keep a copy, and re-check them after every `setup gateway`.
+**Forgot the admin password?** Run `sudo ./gigafrost setup gateway` and answer `y` to "Change the admin password?".
 
 **Done when** all gateway checks pass. Among them: no key gives 401, a wrong key gives 401, an over-limit key gets 429, oversized requests get 413, prompts are not in the logs, and the self-test key gets an answer from the engine.
 
@@ -293,11 +289,18 @@ Then open http://localhost:8080 in your browser and log in. Create an API key fo
 
 ---
 
-### Step 8 · `https` · Public HTTPS address (optional)
+### Step 8 · `https` · Address for the API and the admin console
 
-**What it does.** Publishes the API at your own address (e.g. `https://api.yourcompany.com`) with **your own certificate**. Skip it, and the API stays reachable over the VPN only. Only `/v1/...` API paths are let through; everything else returns 404. Requests without a key are refused at the door. If Cloudflare proxies your address (orange cloud), port 443 is opened to Cloudflare's addresses only.
+**What it does.** Gives the API and the **Giga Frost admin console** one HTTPS address. You choose one of two:
 
-**Before you start**
+- **Public address** (answer `yes`): your own web address (e.g. `https://api.yourcompany.com`) with **your own certificate**. Works from anywhere.
+- **VPN only** (answer `no`): `https://10.66.0.1`, with a certificate this server makes. Works only while your VPN is on. Nothing else is needed: skip the "Before you start" list below.
+
+In both cases you then open the address in a browser and sign in with the admin password from step 7. API calls without a key are refused at the door (401). Sign-in attempts are limited to 5 per minute per address, so passwords cannot be guessed quickly. If Cloudflare proxies the address (orange cloud), port 443 is opened to Cloudflare's addresses only.
+
+**VPN only: the certificate warning.** Your browser warns once that it does not know the certificate. Either accept the warning, or install this server's certificate authority on your laptop: show it with `sudo cat /etc/gigafrost/tls/internal-ca.crt`, save the text as `gigafrost-ca.crt`, and open the file (Mac: Keychain Access, set to "Always Trust"; Windows: Install Certificate, "Trusted Root Certification Authorities"). Apps that call the API over the VPN use the same file (`curl --cacert gigafrost-ca.crt ...`).
+
+**Before you start** (public address only)
 
 1. **DNS:** an **A record** for your address pointing to the floating IP.
 2. **Certificate + key** for that address, as two files (`fullchain.pem`, `privkey.pem`), key without a password.
@@ -311,7 +314,7 @@ Then open http://localhost:8080 in your browser and log in. Create an API key fo
 
 | Question | What to answer |
 |---|---|
-| Set up a public HTTPS address now? | `yes` (or `no` to skip) |
+| Set up a public HTTPS address now? | `yes` for your own public address, `no` for the VPN-only address `https://10.66.0.1` (the questions below are then skipped) |
 | Your API web address | e.g. `https://api.yourcompany.com` |
 | Certificate / private key path | Press Enter for `/tmp/fullchain.pem` and `/tmp/privkey.pem` |
 
@@ -326,7 +329,9 @@ Any problem stops the step with nothing changed and a message saying what to fix
 
 After installing, the tool offers to **delete the uploaded copies in `/tmp`** (answer `y`): the private key should not stay there. The installed copy is in `/etc/gigafrost/tls/`, readable by root only.
 
-**Done when** the address answers over HTTPS with a trusted certificate. The checks also confirm that unknown paths give 404, port 80 is closed, old TLS 1.1 is refused, calls without a key get 401 and, if orange, 443 accepts only Cloudflare. Then delete the copies: `sudo rm /tmp/fullchain.pem /tmp/privkey.pem`.
+**Done when** the address answers over HTTPS with a trusted certificate, shows the **Giga Frost sign-in page**, and signing in with the admin password works. The checks also confirm that the console settings need a sign-in, port 80 is closed, old TLS 1.1 is refused, API calls without a key get 401 and, if orange, 443 accepts only Cloudflare.
+
+**Open it now:** go to your address in a browser, sign in, and create your first API key under **Virtual Keys**. Too many wrong passwords give "Too many sign-in attempts": wait one minute. If the page says Giga Frost is starting or stopped, run `sudo ./gigafrost verify gateway` on the server.
 
 **Limit to know.** Through Cloudflare (orange), a single non-streaming answer that takes longer than 100 seconds is cut off (error 524). Apps should use streaming for long answers.
 
@@ -350,7 +355,7 @@ Prints a results table. Run it any time with `sudo ./gigafrost verify selftest`.
 
 The API speaks the OpenAI format. Use the gateway address:
 
-- **over the VPN:** through an SSH tunnel, as for the console (`http://localhost:8080/v1`), or from the server itself (`http://127.0.0.1:8080/v1`);
+- **over the VPN (no public address):** `https://10.66.0.1/v1` while the VPN is on (trust the server's certificate as described in step 8);
 - **publicly (step 8):** `https://api.yourcompany.com/v1`.
 
 ```
@@ -387,7 +392,11 @@ curl https://api.yourcompany.com/v1/chat/completions \
 | `... Cloudflare Origin certificate ... GREY (DNS only)` | In Cloudflare DNS click the record's grey cloud so it turns orange (Proxied), or use a public certificate. Then `sudo ./gigafrost setup https` |
 | `Cannot read /tmp/....pem` | Copy the certificate files to the server first (step 8, "Before you start"), then `setup https` |
 | `certificate and the private key do not belong together` / `not for <your address>` / `has expired` | You copied the wrong files. Get the matching certificate + key for your address, copy them, `setup https` |
-| `Share links need the optional https step` | Use `sudo ./gigafrost vpn show <name>` (QR code / file) instead, or do step 8 first |
+| `Share links need a public address` | Use `sudo ./gigafrost vpn show <name>` (QR code / file) instead, or set up a public address in step 8 |
+| `Too many sign-in attempts from your address` | 5 wrong sign-ins in a minute. Wait one minute, then sign in with the right password. Forgot it: `sudo ./gigafrost setup gateway`, answer `y` to change it |
+| Browser page "Giga Frost is starting or stopped" | The gateway is not running. On the server: `sudo ./gigafrost verify gateway`, then `sudo ./gigafrost setup gateway` if it fails |
+| Browser warns about the certificate at `https://10.66.0.1` | Expected for the VPN-only address. Accept it, or install the server's CA (step 8) |
+| `The Giga Frost proxy image could not be downloaded` | Allow outbound HTTPS to `ghcr.io` and `pkg-containers.githubusercontent.com`, or copy `gf-proxy-<version>.tar` from your Gigabrain contact to `/tmp`, then `sudo ./gigafrost setup https` |
 | VPN: `No connection yet` | WireGuard app shows Active? UDP 51820 allowed in the cloud security group? Endpoint in the file = floating IP:51820? |
 | VPN: `Skipped. Nobody has tested the VPN yet` / `the VPN has NOT been tested yet` | Connect later, then `sudo ./gigafrost verify vpn` |
 | `Please type y or n` | Type `y` or `n` and press Enter. After 3 other answers the step stops without changing anything |
@@ -422,6 +431,6 @@ Not part of the setup. When the server is not in use, `sudo tools/benchmark.sh` 
 
 - 22 (SSH), only from the VPN and the private network you chose;
 - 51820/udp (WireGuard);
-- 443, only if step 8 is done (Cloudflare-only when orange).
+- 443: public address = open (Cloudflare-only when orange); VPN only = from the VPN range only, on 10.66.0.1.
 
 The engine and gateway open nothing to the outside.

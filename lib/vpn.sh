@@ -98,7 +98,7 @@ PY
 vpn_share() {
   local name=$1 f=$WG_DIR/clients/$1.conf tok
   [[ -f $f ]] || die "No VPN access called '$name'. Add it first: sudo ./gigafrost vpn add $name"
-  [[ -n ${GF_API_URL-} ]] || die "Share links need the optional https step (sudo ./gigafrost setup https). Use the QR code or the file instead: sudo ./gigafrost vpn show $name"
+  [[ ${GF_HTTPS-} == yes && -n ${GF_API_URL-} ]] || die "Share links need a public address (step 8 answered yes: sudo ./gigafrost setup https). Use the QR code or the file instead: sudo ./gigafrost vpn show $name"
   install -d -m 700 "$WG_DIR/invites"
   tok=$(openssl rand -hex 16)
   install -m 600 "$f" "$WG_DIR/invites/$tok.$name"

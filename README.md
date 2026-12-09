@@ -57,7 +57,7 @@ sudo ./gigafrost
 | 5 | `models` | Download the AI models | ~15 to 40 min (27B is ~29 GB, Qwen4 is ~57 GB); seconds when they are already there | Which models should be downloaded (27b, qwen4 or both)? |
 | 6 | `engine` | Start the AI engine | ~3 to 10 min (first start of a model is the slowest) | Which engine do you want (vllm or sglang)?; Which model should it serve (27b or qwen4)? |
 | 7 | `gateway` | Start the GigaFrost gateway (API keys, limits, admin console) | ~3 min | none |
-| 8 | `https` | Public HTTPS address for the API | ~10 min, plus getting your certificate | Set up a public HTTPS address now? Type yes or no; Your API web address, e.g. https://api.example.com; Public (floating) IP address of this server; Path to the certificate file on this server (PEM, full chain); Path to the private key file on this server (PEM) |
+| 8 | `https` | Address for the API and the admin console | ~2 min (VPN only), ~10 min plus getting your certificate (public address) | Set up a public HTTPS address now? Type yes or no; Your API web address, e.g. https://api.example.com; Public (floating) IP address of this server; Path to the certificate file on this server (PEM, full chain); Path to the private key file on this server (PEM) |
 | 9 | `selftest` | Run the full self-test | ~3 min | none |
 <!-- end generated -->
 

@@ -10,7 +10,7 @@ Deploy, on one Ubuntu server with **at least two NVIDIA L40S (48 GB)**:
 
 - an inference engine (vLLM or SGLang) serving Qwen3.8-27B or Qwen4-35B-A3B across two GPUs (tensor parallel 2);
 - the Giga Frost gateway in front of it (API keys, limits, no prompt logging);
-- an admin VPN, and an optional public HTTPS address with the customer's own certificate.
+- an admin VPN, and one HTTPS address for the API and the admin console: public with the customer's own certificate, or VPN-only.
 
 **Done** means both of these hold:
 
@@ -47,7 +47,7 @@ Report the output of `verify all` to the human as evidence. Never claim done fro
 | `GF_ENGINE_MODEL_KEY` | engine | `27b` or `qwen4` (SGLang + qwen4 is refused on L40S) | `27b` |
 | `GF_ADMIN_USER` | gateway | Console admin user | `admin` |
 | `GF_ADMIN_PASSWORD` | gateway | Optional. If unset in non-interactive mode a strong one is generated and stored, never printed | (generated) |
-| `GF_HTTPS` | https | `yes` or `no` | `no` |
+| `GF_HTTPS` | https | `yes` = public address with the customer's certificate; `no` = VPN-only address `https://10.66.0.1` (certificate made on the server) | `no` |
 | `GF_API_URL` | https | Public address | `https://api.example.com` |
 | `GF_TLS_CERT_SRC` / `GF_TLS_KEY_SRC` | https | Certificate (full chain) and key already copied to the server | `/tmp/fullchain.pem`, `/tmp/privkey.pem` |
 | `GF_AUTO_REBOOT` | preflight, driver | `1` = reboot without asking, also in interactive mode (non-interactive mode always reboots) | `0` |
@@ -80,7 +80,7 @@ Use `sudo -E` so your exported answers reach the tool. Once a step has run, its 
 | 5 | models | nothing (HF token optional) | 15 to 40 min | no |
 | 6 | engine | nothing | 3 to 15 min | no |
 | 7 | gateway | nothing (public image; file fallback, see 5) | 3 min | no |
-| 8 | https (optional) | address, DNS record, certificate + key files on the server | 10 min | no |
+| 8 | https | public address: address, DNS record, certificate + key files on the server; VPN only: nothing | 2 to 10 min | no |
 | 9 | selftest | nothing | 3 min | no |
 
 `sudo ./gigafrost steps` and `tools/describe-steps` (JSON) give every step's questions and checks. They are generated from the scripts and are always current.
@@ -110,5 +110,5 @@ Use `sudo -E` so your exported answers reach the tool. Once a step has run, its 
   - Model name: `qwen3.8-27b` or `qwen4-35b-a3b`.
   - Keys: send them in `Authorization: Bearer`.
   - `max_tokens`: use at least 2000, because both models think before answering.
-- Admin console: SSH tunnel `-L 8080:127.0.0.1:8080`, then http://localhost:8080.
+- Admin console: open `GF_API_URL` (public address, or `https://10.66.0.1` over the VPN) in a browser and sign in with `GF_ADMIN_USER` and the admin password. The `https` step's checks prove this sign-in works; quote them as evidence. Sign-ins are limited to 5 per minute per address: never loop login attempts.
 - Optional speed test, not part of setup and only when the server is idle: `sudo tools/benchmark.sh` (stops the engine for about 25 minutes).

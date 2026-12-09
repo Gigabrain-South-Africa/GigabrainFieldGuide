@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the offline kit for customers without GitHub access:
-#   dist/GigabrainFieldGuide.zip  = this repo (committed files) + images/giga-frost-<version>.tar if present.
+#   dist/GigabrainFieldGuide.zip  = this repo (committed files) + images/giga-frost-<version>.tar and gf-proxy-<version>.tar.
 # Usage: tools/make-kit [--with-image]   (--with-image saves the newest local gigaforge/giga-frost image into the zip)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -8,10 +8,13 @@ mkdir -p dist
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 git archive --format=tar --prefix=GigabrainFieldGuide/ HEAD | tar -x -C "$tmp"
 if [[ ${1-} == --with-image ]]; then
-  img=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)giga-frost:' | grep -v '<none>' | sort -V | tail -1)
+  img=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)giga-frost:' | grep -v proxy | grep -v '<none>' | sort -V | tail -1)
   [[ -n $img ]] || { echo "No giga-frost image on this machine." >&2; exit 1; }
   mkdir -p "$tmp/GigabrainFieldGuide/images"
   docker save "$img" -o "$tmp/GigabrainFieldGuide/images/giga-frost-${img##*:}.tar"
+  px=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)giga-frost-proxy:' | grep -v latest | sort -V | tail -1)
+  if [[ -n $px ]]; then docker save "$px" -o "$tmp/GigabrainFieldGuide/images/gf-proxy-${px##*:}.tar"
+  else echo "Warning: no giga-frost-proxy image here; the kit will need ghcr.io for step 8." >&2; fi
 fi
 rm -f dist/GigabrainFieldGuide.zip
 # zip with Unix permissions kept (so ./gigafrost stays executable after unzip); python3 avoids needing 'zip'.
