@@ -73,10 +73,12 @@ case $cmd in
     show_progress
     first=1
     while f=$(next_file); do
-      info ""; info "Next: $(step_name "$f") · $(meta "$f" TITLE) ($(meta "$f" TIME))"
-      [[ -f $GF_STATE_DIR/$(step_name "$f").restarted ]] && info "The server restarted during this step. Run it again now to finish it (the slow part is already done)."
+      nth=$(( $(step_files | grep -n "^$f$" | cut -d: -f1) ))
+      printf '\n%s%s\n  NEXT STEP %s of %s:  %s · %s%s\n' "$C_HEAD" "$GF_RULE" "$nth" "$(step_files | wc -l)" "$(step_name "$f")" "$(meta "$f" TITLE)" "$C_OFF"
+      info "Time: $(meta "$f" TIME)"
       info "$(meta "$f" WHY)"
-      info ""; info "To start it: press Enter. To stop here: type n and press Enter."
+      [[ -f $GF_STATE_DIR/$(step_name "$f").restarted ]] && info "The server restarted during this step. Run it again now to finish it (the slow part is already done)."
+      printf '%s%s%s\n' "$C_HEAD" "$GF_RULE" "$C_OFF"
       if [[ $first == 1 ]]; then q="Start this step now?"; else q="Continue to the next step ($(step_name "$f"))?"; fi
       if confirm "$q" y; then GF_GUIDED=1 do_step "$f" run
       else info "Stopped here. Carry on any time with: sudo gigafrost"; exit 0; fi

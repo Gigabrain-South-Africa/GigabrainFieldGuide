@@ -54,10 +54,10 @@ ask_admin_password() {
   info "At least 16 characters, with upper case, lower case, a number and a special character."
   info "It is not shown while you type. Keep it in your password manager."
   while true; do
-    { printf '%s' "  ? Admin password: "; read -r -s p1 </dev/tty; } 2>/dev/null || die "No answer received (the input closed). Nothing was changed. Run the command again in a normal terminal."; echo
+    { pr "Admin password: "; read -r -s p1 </dev/tty; } 2>/dev/null || die "No answer received (the input closed). Nothing was changed. Run the command again in a normal terminal."; echo
     probs=$(password_problems "$p1")
     if [[ -z $probs ]]; then
-      { printf '%s' "  ? Type it again: "; read -r -s p2 </dev/tty; } 2>/dev/null || die "No answer received. Nothing was changed."; echo
+      { pr "Type it again: "; read -r -s p2 </dev/tty; } 2>/dev/null || die "No answer received. Nothing was changed."; echo
       [[ $p1 == "$p2" ]] && { save_conf GF_ADMIN_PASSWORD "$p1"; forget_password_saved; return 0; }
       warn "The two passwords are different."
     else
@@ -82,7 +82,7 @@ confirm_password_saved() {
   fi
   local ans tries=0
   while true; do
-    { printf '%s' "  ? Type the word saved once the password is in your password manager: "; read -r ans </dev/tty; } 2>/dev/null \
+    { pr "Type the word saved once the password is in your password manager: "; read -r ans </dev/tty; } 2>/dev/null \
       || die "No answer received (the input closed). The gateway runs, but this step is not done until you confirm the password is saved: sudo ./gigafrost setup gateway"
     [[ ${ans,,} =~ ^[[:space:]]*saved[[:space:]]*$ ]] && { save_conf GF_ADMIN_PASSWORD_SAVED saved; info "Thank you. Password confirmed as saved."; return 0; }
     tries=$((tries+1))
@@ -255,7 +255,7 @@ ghcr_pull_with_login() {
     tok=$GF_GHCR_TOKEN
   else
     ask GF_GHCR_USER "GitHub user name" "" '^[A-Za-z0-9-]{1,39}$' "Letters, numbers and dashes only."
-    { printf '%s' "  ? GitHub token with read:packages (not shown, not saved): "; read -r -s tok </dev/tty; } 2>/dev/null \
+    { pr "GitHub token with read:packages (not shown, not saved): "; read -r -s tok </dev/tty; } 2>/dev/null \
       || { warn "No token received."; return 1; }; echo
   fi
   cfg=$(mktemp -d)

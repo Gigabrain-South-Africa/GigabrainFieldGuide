@@ -28,8 +28,11 @@ GF_REQUIREMENT="This guide needs at least two NVIDIA L40S GPUs (48 GB each) in o
 # so steps can be renumbered without losing a server's progress.
 STEP=$(sed -n 's/^# STEP: //p' "$0" 2>/dev/null | head -1 || true)
 
-if [[ -t 1 ]]; then C_OK=$'\e[32m'; C_BAD=$'\e[31m'; C_WARN=$'\e[33m'; C_HEAD=$'\e[1;36m'; C_OFF=$'\e[0m'
-else C_OK=; C_BAD=; C_WARN=; C_HEAD=; C_OFF=; fi
+if [[ -t 1 ]]; then C_OK=$'\e[32m'; C_BAD=$'\e[31m'; C_WARN=$'\e[33m'; C_HEAD=$'\e[1;36m'; C_OFF=$'\e[0m'; C_ASK=$'\e[1;33m'; C_BOK=$'\e[1;32m'; C_BBAD=$'\e[1;31m'
+else C_OK=; C_BAD=; C_WARN=; C_HEAD=; C_OFF=; C_ASK=; C_BOK=; C_BBAD=; fi
+GF_RULE='------------------------------------------------------------------------'
+# A question waiting for the person: blank line, then a bold yellow ">>" line, so it never blends into the text above.
+pr() { printf '\n  %s>> %s%s ' "$C_ASK" "$1" "$C_OFF"; }
 
 info()  { printf '%s\n' "  $*"; }
 head1() { printf '\n%s== %s ==%s\n' "$C_HEAD" "$*" "$C_OFF"; }
@@ -95,8 +98,8 @@ ask() {
     save_conf "$k" "$def"; info "$q -> $def (default)"; return 0
   fi
   while true; do
-    if [[ -n $def ]]; then { printf '%s' "  ? $q [press Enter for: $def]: "; read -r ans </dev/tty; } 2>/dev/null || die "No answer received (the input closed). Nothing was changed by this question. Run the command again in a normal terminal."
-    else { printf '%s' "  ? $q: "; read -r ans </dev/tty; } 2>/dev/null || die "No answer received (the input closed). Nothing was changed by this question. Run the command again in a normal terminal."; fi
+    if [[ -n $def ]]; then { pr "$q [press Enter for: $def]: "; read -r ans </dev/tty; } 2>/dev/null || die "No answer received (the input closed). Nothing was changed by this question. Run the command again in a normal terminal."
+    else { pr "$q: "; read -r ans </dev/tty; } 2>/dev/null || die "No answer received (the input closed). Nothing was changed by this question. Run the command again in a normal terminal."; fi
     ans=$(xargs <<<"$ans" 2>/dev/null || echo "$ans")   # trim spaces around the answer
     ans=${ans:-$def}
     if [[ -n $ans && -n $re && ! $ans =~ $re ]]; then   # forgive capitals and stray spaces: "VLLM", " 0 , 1 "
@@ -115,7 +118,7 @@ confirm() {
   local q=$1 def=${2:-y} ans tries=0
   if [[ $GF_NONINTERACTIVE == 1 ]]; then [[ $def == y ]]; return; fi
   while true; do
-    { printf '%s' "  ? $q [$( [[ $def == y ]] && echo 'Enter = yes, n = no' || echo 'Enter = no, y = yes' )]: "; read -r ans </dev/tty; } 2>/dev/null || die "No answer received (the input closed). Nothing more was changed. Run the command again in a normal terminal."
+    { pr "$q [$( [[ $def == y ]] && echo 'Enter = yes, n = no' || echo 'Enter = no, y = yes' )]: "; read -r ans </dev/tty; } 2>/dev/null || die "No answer received (the input closed). Nothing more was changed. Run the command again in a normal terminal."
     ans=$(xargs <<<"$ans" 2>/dev/null || echo "$ans"); ans=${ans:-$def}
     case ${ans,,} in y|yes) return 0 ;; n|no) return 1 ;; esac
     tries=$((tries+1))
@@ -135,14 +138,15 @@ check() {
   return 0
 }
 gate() {  # records the step as done, or exits non-zero
-  head1 "Result for step '$STEP': $((GF_CHECKS-GF_FAILS)) of $GF_CHECKS checks passed"
   if [[ $GF_FAILS -eq 0 ]]; then
     rm -f "$GF_STATE_DIR/$STEP.skipped" "$GF_STATE_DIR/$STEP.restarted"; date -u +%FT%TZ > "$GF_STATE_DIR/$STEP.passed"
-    printf '  %sStep %s is done.%s' "$C_OK" "'$STEP'" "$C_OFF"
-    [[ ${GF_MODE:-run} == run && -z ${GF_GUIDED-} ]] && printf ' Next: sudo gigafrost'; printf '\n'
+    printf '\n%s%s\n  DONE: step %s  (%s of %s checks passed)\n%s%s\n' "$C_BOK" "${GF_RULE//-/=}" "$STEP" "$((GF_CHECKS-GF_FAILS))" "$GF_CHECKS" "${GF_RULE//-/=}" "$C_OFF"
+    [[ ${GF_MODE:-run} == run && -z ${GF_GUIDED-} ]] && printf '  Next: sudo gigafrost\n'
+    return 0
   else
     rm -f "$GF_STATE_DIR/$STEP.passed"
-    printf '  %sStep %s is NOT done.%s Fix the FAIL lines above (each says what is wrong), then run: sudo ./gigafrost setup %s\n' "$C_BAD" "'$STEP'" "$C_OFF" "$STEP"
+    printf '\n%s%s\n  NOT DONE: step %s  (%s of %s checks failed)\n%s%s\n' "$C_BBAD" "${GF_RULE//-/=}" "$STEP" "$GF_FAILS" "$GF_CHECKS" "${GF_RULE//-/=}" "$C_OFF"
+    printf '  Fix the FAIL lines above (each says what is wrong), then run: sudo gigafrost setup %s\n' "$STEP"
     exit 1
   fi
 }
