@@ -73,8 +73,8 @@ vpn_list() {
   for f in "$WG_DIR"/clients/*.conf; do
     [[ -e $f ]] || { info "Nobody yet. Add someone: sudo ./gigafrost vpn add <name>"; return; }
     name=$(basename "$f" .conf); ip=$(sed -n 's/^Address = \(.*\)\/32/\1/p' "$f")
-    pub=$(grep -B3 "AllowedIPs = $ip/32" "$WG_CONF" | sed -n 's/^PublicKey = //p')
-    hs=$(wg show "$WG_IF" latest-handshakes | awk -v p="$pub" '$1==p{print $2}')
+    pub=$(grep -B3 "AllowedIPs = $ip/32" "$WG_CONF" | sed -n 's/^PublicKey = //p' || true)
+    hs=$(wg show "$WG_IF" latest-handshakes | awk -v p="$pub" '$1==p{print $2}' || true)
     if [[ -n $hs && $hs != 0 ]]; then hs="last seen $(( ($(date +%s)-hs)/60 )) min ago"; else hs="never connected"; fi
     printf '  %-20s %-12s %s\n' "$name" "$ip" "$hs"
   done
@@ -84,7 +84,7 @@ vpn_remove() {
   local name=$1 f=$WG_DIR/clients/$1.conf ip pub
   [[ -f $f ]] || die "No VPN access called '$name'."
   ip=$(sed -n 's/^Address = \(.*\)\/32/\1/p' "$f")
-  pub=$(grep -B3 "AllowedIPs = $ip/32" "$WG_CONF" | sed -n 's/^PublicKey = //p')
+  pub=$(grep -B3 "AllowedIPs = $ip/32" "$WG_CONF" | sed -n 's/^PublicKey = //p' || true)
   run wg set "$WG_IF" peer "$pub" remove
   python3 - "$WG_CONF" "$pub" <<'PY'
 import re, sys

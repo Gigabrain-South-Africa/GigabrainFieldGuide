@@ -31,7 +31,7 @@ gpus_problem() {
   [[ $list =~ ^([0-9]+),([0-9]+)$ ]] || { echo "Type two card numbers with a comma between them, for example 0,1."; return 0; }
   a=${BASH_REMATCH[1]}; b=${BASH_REMATCH[2]}
   [[ $a != "$b" ]] || { echo "Card $a was typed twice. The model is split across two different cards, for example 0,1."; return 0; }
-  have=$(nvidia-smi --query-gpu=index --format=csv,noheader 2>/dev/null | tr -d ' ' | tr '\n' ' ')
+  have=$(nvidia-smi --query-gpu=index --format=csv,noheader 2>/dev/null | tr -d ' ' | tr '\n' ' ' || true)
   local shown=${have% }; shown=${shown// /, }
   for g in $a $b; do
     [[ " $have" == *" $g "* ]] || { echo "This server has no GPU card number $g. The cards it has are: ${shown:-none found}."; return 0; }

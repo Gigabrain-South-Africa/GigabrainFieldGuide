@@ -85,7 +85,7 @@ agent_run() {
   done
 
   if systemctl is-active -q "$AGENT_UNIT" 2>/dev/null; then
-    local cur; cur=$(grep -o '^== Step [^=]*\|^== [^=]*' "$AGENT_LOG" | tail -1)
+    local cur; cur=$(grep -o '^== Step [^=]*\|^== [^=]*' "$AGENT_LOG" | tail -1 || true)
     agent_next "STILL-RUNNING" "Nothing is wrong. Run exactly the same command again now: sudo ./gigafrost agent run . It re-attaches; it does not start anything twice. (Current: ${cur#== }. The models step can take 40 minutes.)"
     return
   fi
@@ -102,7 +102,7 @@ agent_result() {  # look at what the finished background run printed
     return
   fi
   [[ -z $(next_file_agent) ]] && { agent_finish; return; }
-  xline=$(grep '^x ' <<<"$tail" | tail -1); xline=${xline#x }
+  xline=$(grep '^x ' <<<"$tail" | tail -1 || true); xline=${xline#x }
   local step; step=$(step_name "$(next_file_agent)")
   if [[ $xline == *"Human checkpoint"* && $step == gateway ]]; then
     agent_next "ASK-HUMAN" "Send the person the message below, then WAIT for their reply. Only when they say it is saved, run: sudo ./gigafrost agent set GF_ADMIN_PASSWORD_SAVED=saved && sudo ./gigafrost agent run . Never read, print or ask for the password yourself." \
@@ -134,7 +134,7 @@ agent_finish() {
     agent_next "DONE" "Setup is finished. Send the person the message below and the PASS/FAIL list above. You are done; do not change anything else." \
       "Your server is ready. Admin console: $url (user ${GF_ADMIN_USER:-admin}, the password you saved). API: $url/v1 (OpenAI format, model qwen3.8-27b or qwen4-35b-a3b). Create API keys in the console under Virtual Keys.$vpn"
   else
-    local fails; fails=$(printf '%s\n' "$out" | sed 's/\x1b\[[0-9;]*m//g' | grep -E '^\s*FAIL' | sed 's/^\s*FAIL\s*//' | paste -sd ';' | sed 's/;/; /g')
+    local fails; fails=$(printf '%s\n' "$out" | sed 's/\x1b\[[0-9;]*m//g' | grep -E '^\s*FAIL' | sed 's/^\s*FAIL\s*//' | paste -sd ';' | sed 's/;/; /g' || true)
     agent_next "ASK-HUMAN" "Send the person the text below word for word and wait. Do NOT guess the cause and do not fix anything yourself: each failed check has its own row, with the fix, in the field guide's 'If something goes wrong' table." \
       "Setup finished, but these checks failed: $fails. Look each one up in the field guide's 'If something goes wrong' table (https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/blob/main/docs/field-guide.md). After fixing, tell me and I will check again."
   fi

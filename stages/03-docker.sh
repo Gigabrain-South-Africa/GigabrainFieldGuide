@@ -30,7 +30,7 @@ d['log-driver']='json-file'; d['log-opts']={'max-size':'50m','max-file':'3'}
 json.dump(d, open(p,'w'), indent=2)
 PY"
   if [[ $(sha256sum /etc/docker/daemon.json) != "$before" ]] || ! docker info 2>/dev/null | grep -qi 'Runtimes:.*nvidia'; then
-    running=$(docker ps -q | wc -l)
+    running=$(docker ps -q | wc -l || true)
     if [[ $running -gt 0 ]] && ! confirm "Docker must restart to apply its config; $running running container(s) will stop and restart. Continue?" y; then
       die "Not restarting Docker. Re-run stage 02 in a maintenance window."
     fi
@@ -49,7 +49,7 @@ PY"
 fi
 
 head1 "Checking: docker"
-N=$(nvidia-smi -L | wc -l)
+N=$(nvidia-smi -L | wc -l || true)
 check "Docker daemon active"                         systemctl is-active docker
 check "docker compose available"                     docker compose version
 check "NVIDIA runtime registered with Docker"        bash -c "docker info 2>/dev/null | grep -qi 'Runtimes:.*nvidia'"

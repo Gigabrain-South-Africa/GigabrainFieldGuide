@@ -90,7 +90,7 @@ cert_key_match() { [[ $(openssl x509 -in "$1" -noout -pubkey 2>/dev/null | sha25
 # DNS mode for the host, as the internet sees it: grey (points at us), orange (Cloudflare proxy), wrong, none.
 dns_mode() {
   local host=$1 ip=$2 a
-  a=$(public_dns_a "$host" | head -1)
+  a=$(public_dns_a "$host" | head -1 || true)
   if [[ -z $a ]]; then echo none
   elif [[ $a == "$ip" ]]; then echo grey
   elif is_cloudflare_ip "$a"; then echo orange
@@ -262,7 +262,7 @@ fi
 head1 "Checking: https"
 HOST=$(url_host "${GF_API_URL:-}")
 if [[ ${GF_HTTPS:-no} == yes ]]; then
-  PUB=$(public_dns_a "$HOST" | head -1)
+  PUB=$(public_dns_a "$HOST" | head -1 || true)
   MODE_NOW=$(dns_mode "$HOST" "${GF_PUBLIC_IP:-}")
 else
   PUB=$HOST; MODE_NOW=vpn

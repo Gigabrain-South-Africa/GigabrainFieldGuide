@@ -200,7 +200,7 @@ ssh_client_ip() {
   [[ -n ${GF_SSH_CLIENT_IP-} ]] && { echo "$GF_SSH_CLIENT_IP"; return 0; }   # set by "agent run" for its background unit
   local p=$$ c
   while [[ $p -gt 1 ]]; do
-    c=$(tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | sed -n 's/^SSH_CONNECTION=//p;s/^SSH_CLIENT=//p' | head -1)
+    c=$(tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | sed -n 's/^SSH_CONNECTION=//p;s/^SSH_CLIENT=//p' | head -1 || true)
     [[ -n $c ]] && { echo "${c%% *}"; return 0; }
     p=$(awk '{print $4}' "/proc/$p/stat" 2>/dev/null || echo 1)
   done

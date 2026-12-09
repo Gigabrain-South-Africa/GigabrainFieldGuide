@@ -132,7 +132,7 @@ if [[ ${GF_MODE:-run} == run ]]; then
       LOG=$(docker logs --tail 30 "$GF_CONTAINER" 2>&1 || true); printf '%s\n' "$LOG" | sed 's/^/    | /'
       die "The engine was still not ready after $((limit/60)) minutes. See its log lines above, or watch it with: docker logs -f $GF_CONTAINER. When it says it is ready, run: sudo ./gigafrost setup engine"
     fi
-    last=$(docker logs --tail 3 "$GF_CONTAINER" 2>&1 | tail -1 | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-110)
+    last=$(docker logs --tail 3 "$GF_CONTAINER" 2>&1 | tail -1 | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-110 || true)
     printf '  ... %d:%02d  loading  %s\n' $((el/60)) $((el%60)) "$last"
     sleep 15
   done
