@@ -93,8 +93,8 @@ ask() {
     save_conf "$k" "$def"; info "$q -> $def (default)"; return 0
   fi
   while true; do
-    if [[ -n $def ]]; then { printf '%s' "  ? $q [press Enter for: $def]: " >/dev/tty; read -r ans </dev/tty; } 2>/dev/null || die "No answer received (the input closed). Nothing was changed by this question. Run the command again in a normal terminal."
-    else { printf '%s' "  ? $q: " >/dev/tty; read -r ans </dev/tty; } 2>/dev/null || die "No answer received (the input closed). Nothing was changed by this question. Run the command again in a normal terminal."; fi
+    if [[ -n $def ]]; then { printf '%s' "  ? $q [press Enter for: $def]: "; read -r ans </dev/tty; } 2>/dev/null || die "No answer received (the input closed). Nothing was changed by this question. Run the command again in a normal terminal."
+    else { printf '%s' "  ? $q: "; read -r ans </dev/tty; } 2>/dev/null || die "No answer received (the input closed). Nothing was changed by this question. Run the command again in a normal terminal."; fi
     ans=$(xargs <<<"$ans" 2>/dev/null || echo "$ans")   # trim spaces around the answer
     ans=${ans:-$def}
     if [[ -n $ans && -n $re && ! $ans =~ $re ]]; then   # forgive capitals and stray spaces: "VLLM", " 0 , 1 "
@@ -113,7 +113,7 @@ confirm() {
   local q=$1 def=${2:-y} ans tries=0
   if [[ $GF_NONINTERACTIVE == 1 ]]; then [[ $def == y ]]; return; fi
   while true; do
-    { printf '%s' "  ? $q [$( [[ $def == y ]] && echo 'Enter = yes, n = no' || echo 'Enter = no, y = yes' )]: " >/dev/tty; read -r ans </dev/tty; } 2>/dev/null || die "No answer received (the input closed). Nothing more was changed. Run the command again in a normal terminal."
+    { printf '%s' "  ? $q [$( [[ $def == y ]] && echo 'Enter = yes, n = no' || echo 'Enter = no, y = yes' )]: "; read -r ans </dev/tty; } 2>/dev/null || die "No answer received (the input closed). Nothing more was changed. Run the command again in a normal terminal."
     ans=$(xargs <<<"$ans" 2>/dev/null || echo "$ans"); ans=${ans:-$def}
     case ${ans,,} in y|yes) return 0 ;; n|no) return 1 ;; esac
     tries=$((tries+1))
