@@ -49,10 +49,16 @@ sudo ./gigafrost
 | # | Step | What it does | Time | Questions |
 |---|------|--------------|------|-----------|
 | 0 | `preflight` | Check the server and update the OS | ~10 min, may reboot once | Host name for this server; Where should model weights live (needs ~100 GB per two models) |
-| 1 | `vpn` | Set up the admin VPN (always required) | ~5 min | Type 1 or 2; Public (floating) IP address of this server, e.g. 203.0.113.10; A short name for YOUR VPN access, e.g. thandi-laptop; Your VPN address range (CIDR); Also allow SSH from this private network |
+| 1 | `vpn` | Set up the admin VPN (always required) | ~5 min | Type 1 or 2 (not sure? press Enter for 1); Public (floating) IP address of this server, e.g. 203.0.113.10; A short name for YOUR VPN access, e.g. thandi-laptop; Your VPN address range (CIDR); Also allow SSH from this private network |
 | 2 | `driver` | Install the NVIDIA driver | ~5 min + 1 reboot | none |
 | 3 | `docker` | Install Docker with GPU support | ~3 min | none |
+| 4 | `gpu-link` | Choose the GPU pair and test the link between them | ~3 min (+ about 10 min the first time, to download the engine image) | Which two GPU cards should serve the model (card numbers, comma between)? |
+| 5 | `models` | Download the AI models | ~15 to 40 min (27B is ~29 GB, Qwen4 is ~57 GB); seconds when they are already there | Which models should be downloaded (27b, qwen4 or both)? |
+| 6 | `engine` | Start the AI engine | ~3 to 10 min (first start of a model is the slowest) | Which engine do you want (vllm or sglang)?; Which model should it serve (27b or qwen4)? |
+| 7 | `gateway` | Start the GigaFrost gateway (API keys, limits, admin console) | ~3 min | none |
 | 8 | `https` | Public HTTPS address for the API | ~10 min, plus getting your certificate | Set up a public HTTPS address now? Type yes or no; Your API web address, e.g. https://api.example.com; Public (floating) IP address of this server; Path to the certificate file on this server (PEM, full chain); Path to the private key file on this server (PEM) |
+| 9 | `selftest` | Run the full self-test | ~3 min | none |
+| 10 | `benchmark` | Measure speed: one GPU pair against two pairs | ~25 min (the engine is stopped while this runs) | none |
 <!-- end generated -->
 
 More steps (GPU link test, models, engine, gateway, full self-test, benchmark) are being added and tested.

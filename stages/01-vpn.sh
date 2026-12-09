@@ -112,6 +112,9 @@ if [[ ${GF_MODE:-run} == run ]]; then
 fi
 
 head1 "Checking: vpn"
+# verify must work even when the saved answers are gone: fall back to what is installed.
+: "${GF_VPN_MODE:=$([[ -f $WG_CONF ]] && echo 1 || echo 2)}"
+: "${GF_VPN_CIDR:=$WG_NET.0/24}"
 check "Firewall is on"                                    bash -c "ufw status | grep -q 'Status: active'"
 check "SSH allowed from the VPN range ($GF_VPN_CIDR)"     bash -c "ufw status | grep -E '^22/tcp' | grep -qF '${GF_VPN_CIDR}'"
 check "SSH not open to the whole internet"                bash -c "! ufw status | grep -E '^22(/tcp)? ' | grep -qE 'Anywhere'"
