@@ -41,6 +41,13 @@ if [[ ${GF_MODE:-run} == run ]]; then
   [[ -n $ref ]] || ref=$(docker image inspect "$GF_GATEWAY_IMAGE" --format '{{.Id}}')   # locally built image
   save_conf GF_GATEWAY_IMAGE_REF "$ref"
   record_version gateway-image "$ref"
+  if [[ $GF_GATEWAY_IMAGE == maximhq/bifrost:* ]]; then
+    info "Gateway image: upstream Bifrost ($ref)."
+    info "This is the standard Bifrost console, not the GigaFrost-styled one. Security and API behaviour are the same."
+    info "To use a GigaFrost-styled image, set GF_GATEWAY_IMAGE=<image> in $GF_CONF and run: sudo ./gigafrost setup gateway"
+  else
+    info "Gateway image: $ref"
+  fi
 
   # 4. Which model the engine serves.
   model=$(engine_model_name) || true
