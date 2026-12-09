@@ -4,7 +4,7 @@
 
 This guide takes a brand-new Ubuntu GPU server to a private, secured AI endpoint:
 
-- an AI model (**Qwen3.8-27B** or **Qwen4-35B-A3B**) on an inference engine (**vLLM** or **SGLang**), split across two GPUs;
+- an AI model (**Qwen3.8-27B**, **Qwen4-35B-A3B**, or the tiny **Qwen3.5-0.8B** for a quick test) on an inference engine (**vLLM**), split across the server's GPUs;
 - the **Giga Frost gateway** in front of it: API keys, per-key limits, no prompt logging, admin console;
 - access only over a **VPN**, plus an optional **public HTTPS address** with your own certificate.
 
@@ -36,7 +36,7 @@ You do not need to be a Linux expert. You run one tool, `sudo ./gigafrost`. It w
 | **Floating IP** | The server's public internet address. Not the `10.x.x.x` one. |
 | **VPN** | A private, encrypted connection between your computer and the server. All admin work uses it. |
 | **WireGuard** | The free VPN app this guide uses (Windows, Mac, Linux, iPhone, Android). |
-| **Engine** | The program that runs the AI model on the GPUs (vLLM or SGLang). |
+| **Engine** | The program that runs the AI model on the GPUs (vLLM). |
 | **Gateway** | Giga Frost: the front door to the engine. It checks API keys and applies limits. |
 | **API key** | A secret string an app sends with each request to prove it may use the AI. |
 | **sudo** | Put in front of a command to run it as administrator. If it asks for a password, it is your own login password. |
@@ -116,7 +116,7 @@ sudo ./gigafrost
 | 3 | `docker` (`stages/03-docker.sh`) | Docker with GPU support | ~3 min | nothing |
 | 4 | `gpu-link` (`stages/04-gpu-link.sh`) | Picks the GPU cards, tests the link | ~3 min (+10 min first image download) | which cards |
 | 5 | `models` (`stages/05-models.sh`) | Downloads the models | 15 to 40 min | which models, optional HF token |
-| 6 | `engine` (`stages/06-engine.sh`) | Starts vLLM or SGLang with a model | 3 to 15 min | engine, model |
+| 6 | `engine` (`stages/06-engine.sh`) | Starts vLLM with the downloaded model | 3 to 15 min | model, only if more than one is downloaded |
 | 7 | `gateway` (`stages/07-gateway.sh`) | Giga Frost gateway: keys, limits, console | ~3 min | admin user, admin password |
 | 8 | `https` (`stages/08-https.sh`) | Address for the API and the admin console: public, or VPN only | ~2 to 10 min | yes/no; for public: web address, certificate files |
 | 9 | `selftest` (`stages/09-selftest.sh`) | Full end-to-end self-test | ~5 min | nothing |
@@ -224,8 +224,8 @@ The file is your key to the VPN: it is never written to a log. Show it again any
 
 | Question | What to answer |
 |---|---|
-| Which models should be downloaded | `both` (recommended), or `27b` / `qwen4` |
-| Hugging Face token | Press Enter to skip (both models are public). What you type is hidden |
+| Which model | `27b` (recommended, press Enter), `qwen4`, or `small` (Qwen3.5-0.8B, ~2 GB, to test the whole setup in minutes). Always asked, also in fast mode |
+| Hugging Face token | Press Enter to skip (all the models are public). What you type is hidden |
 
 **What you see.** The size to download, free disk space, then a progress line. "Already downloaded, complete and up to date" if they are there.
 
@@ -241,8 +241,7 @@ The file is your key to the VPN: it is never written to a log. Show it again any
 
 | Question | What to answer |
 |---|---|
-| Which engine | `vllm` (default) or `sglang` |
-| Which model | `27b` (Qwen3.8-27B) or `qwen4` (Qwen4-35B-A3B) |
+| Which model | Only asked when more than one model is downloaded: `27b`, `qwen4` or `small` |
 | Check for a newer image now? | Press Enter |
 
 A combination that the current engine release cannot run is refused with the reason.
@@ -250,9 +249,8 @@ A combination that the current engine release cannot run is refused with the rea
 | Engine + model | Tested on 2x L40S | Load time | Speed, one user |
 |---|---|---|---|
 | vLLM + Qwen3.8-27B | works | ~2.5 min | ~44 tokens/s |
-| SGLang + Qwen3.8-27B | works | ~2.3 min | ~36 tokens/s |
 | vLLM + Qwen4-35B-A3B | works (uses the engine's `qwen4` image) | ~3.6 min | ~126 tokens/s |
-| SGLang + Qwen4-35B-A3B | **refused on L40S**: its current Qwen4 kernels need newer GPUs | | |
+| vLLM + Qwen3.5-0.8B | quick test only: answers are not checked for correctness | | |
 
 **What you see.** "Waiting for the engine to load the model onto the GPUs", then "Ready after N min". The first start is the slowest (up to ~15 min).
 
@@ -370,7 +368,7 @@ curl https://api.yourcompany.com/v1/chat/completions \
   -d '{"model":"qwen3.8-27b","messages":[{"role":"user","content":"Hello"}],"max_tokens":2000}'
 ```
 
-- **Model names:** `qwen3.8-27b` or `qwen4-35b-a3b`, whichever the engine step started. `/v1/models` lists it with the engine in front (`vllm/qwen3.8-27b`); both forms work in requests.
+- **Model names:** `qwen3.8-27b`, `qwen4-35b-a3b` or `qwen3.5-0.8b`, whichever the engine step started. `/v1/models` lists it with the engine in front (`vllm/qwen3.8-27b`); both forms work in requests.
 - **Thinking models:** both models reason before answering. Give `max_tokens` of at least 2000, or the reply can come back empty.
 - **Key headers accepted:** `Authorization: Bearer`, `x-api-key`, `x-bf-vk`, `x-goog-api-key`, `api-key`.
 
@@ -419,7 +417,6 @@ curl https://api.yourcompany.com/v1/chat/completions \
 | `'<answer>' is not valid here` | The message lists what is allowed (capitals and spaces are fine). After 3 tries the step stops; run it again |
 | `Step '<name>' is not done yet. Do it first` | Steps run in order. Run the command it shows, then the one you wanted |
 | `No answer received (the input closed)` | The window or connection closed during a question. Log in again and run the same command |
-| `sglang cannot serve Qwen4-35B-A3B` | Choose `vllm` for Qwen4, or `sglang` with `27b` |
 | `That password is not strong enough` / `The two passwords are different` | At least 16 characters with a capital, a number and a symbol, not containing `admin`; type it the same way twice |
 | `SSH not open to the whole internet` (FAIL) | Someone added a firewall rule that lets SSH in from anywhere (for example `sudo ufw allow 22` or `ufw limit 22/tcp`). See it with `sudo ufw status`, remove it with `sudo ufw delete limit 22/tcp` (or `delete allow 22/tcp`), then `sudo ./gigafrost verify vpn`. Make sure you can still get in over the VPN or the private network first |
 | SSH is very slow or freezes, although the login itself works | Your router or internet link drops SSH's priority tags. On your laptop add `-o IPQoS=none` to the ssh command (e.g. `ssh -o IPQoS=none -i mykey.pem ubuntu@<floating IP>`), or for good: add the line `IPQoS none` to `~/.ssh/config` (Mac/Linux) or `%USERPROFILE%\.ssh\config` (Windows). Step 0 also stops the server sending them. If it is still slow, the network card's packet size may be too big: `sudo ./gigafrost setup preflight` fixes that too |

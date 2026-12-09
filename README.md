@@ -1,6 +1,6 @@
 # Gigabrain Field Guide
 
-Set up a GPU server from a fresh Ubuntu install to a private, OpenAI-compatible AI endpoint: NVIDIA driver, Docker, the vLLM or SGLang inference engine serving Qwen models, and the GigaFrost gateway in front with keys and self-checks.
+Set up a GPU server from a fresh Ubuntu install to a private, OpenAI-compatible AI endpoint: NVIDIA driver, Docker, the vLLM inference engine serving Qwen models, and the GigaFrost gateway in front with keys and self-checks.
 
 You do not copy and paste commands. A setup tool takes you through each step, asks the few questions it needs, does the work, and checks the result before you move on. Two ways to do it: let an AI agent run it for you, or follow the Quick start yourself (about 90 minutes, mostly downloads).
 
@@ -158,10 +158,10 @@ Done when `sudo ./gigafrost verify all` shows no FAIL. Stuck? Every message the 
 | 2 | `driver` | Install the NVIDIA driver | ~5 min + 1 reboot | none |
 | 3 | `docker` | Install Docker with GPU support | ~3 min | none |
 | 4 | `gpu-link` | Choose the GPU cards and test the link between them | ~3 min (+ about 10 min the first time, to download the engine image) | Which GPU cards should serve the model (card numbers, comma between)? |
-| 5 | `models` | Download the AI models | ~15 to 40 min (27B is ~29 GB, Qwen4 is ~57 GB); seconds when they are already there | Which models should be downloaded (27b, qwen4 or both)? |
-| 6 | `engine` | Start the AI engine | ~3 to 10 min (first start of a model is the slowest) | Which engine do you want (vllm or sglang)?; Which model should it serve (27b or qwen4)? |
+| 5 | `models` | Download the AI models | ~15 to 40 min (27B is ~29 GB, Qwen4 is ~57 GB); seconds when they are already there | Type 27b, qwen4 or small |
+| 6 | `engine` | Start the AI engine | ~3 to 10 min (first start of a model is the slowest) | Which model should it serve (27b, qwen4 or small)? |
 | 7 | `gateway` | Start the GigaFrost gateway (API keys, limits, admin console) | ~3 min | none |
-| 8 | `https` | Address for the API and the admin console | ~2 min (VPN only), ~10 min plus getting your certificate (public address) | Your API web address, e.g. https://api.example.com; Public (floating) IP address of this server; Path to the certificate file on this server (PEM, full chain); Path to the private key file on this server (PEM) |
+| 8 | `https` | Address for the API and the admin console | ~2 min (VPN only), ~10 min plus getting your certificate (public address) | Set up a public HTTPS address now? Type yes or no; Your API web address, e.g. https://api.example.com; Public (floating) IP address of this server; Path to the certificate file on this server (PEM, full chain); Path to the private key file on this server (PEM) |
 | 9 | `selftest` | Run the full self-test | ~3 min | none |
 
 The `vpn` step is always required: admins reach the server only over the VPN. Step 8 gives the API and the admin console one HTTPS address: public with your own certificate, or VPN only. An optional speed test lives outside the setup: `sudo tools/benchmark.sh` (stops the engine for about 25 minutes).

@@ -10,7 +10,7 @@ Usage:  tools/describe-steps            -> JSON
 import json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-ASK = re.compile(r'^\s*ask\s+(\w+)\s+"([^"]+)"\s+"([^"]*)"', re.M)
+ASK = re.compile(r'^\s*(?:GF_ACCEPT_DEFAULTS=0\s+)?ask\s+(\w+)\s+"([^"]+)"\s+"([^"]*)"', re.M)
 CHECK = re.compile(r'^\s*check\s+"([^"]+)"', re.M)
 REQ = re.compile(r'^\s*require_stage\s+(\d+)', re.M)
 

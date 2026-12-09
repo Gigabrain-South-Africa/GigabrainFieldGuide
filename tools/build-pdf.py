@@ -107,7 +107,7 @@ hr{display:none}
 HEADER = """<div style="width:100%;padding:0 16mm;font-family:Arial,sans-serif;font-size:7px;letter-spacing:1.4px;
 text-transform:uppercase;color:#63656B;display:flex;justify-content:space-between;align-items:center;-webkit-print-color-adjust:exact">
 <span style="display:flex;align-items:center;gap:6px">{icon}<span style="font-weight:700;color:#010C25">Giga Frost field guide</span></span>
-<span>Two NVIDIA L40S · vLLM · SGLang</span></div>"""
+<span>NVIDIA L40S · vLLM</span></div>"""
 
 FOOTER = """<div style="width:100%;padding:0 16mm;font-family:Arial,sans-serif;font-size:7px;color:#63656B;
 display:flex;justify-content:space-between;align-items:center;-webkit-print-color-adjust:exact">
@@ -191,7 +191,7 @@ def build_html():
     cover = f"""
 <section class="cover">
  <div class="masthead"><svg class="logo" viewBox="0 0 502.22509 364.16967" role="img" aria-label="Gigabrain"><use href="#gb-logo"/></svg>
-  <div class="mm"><span class="pf">Technical field guide</span><br>NVIDIA L40S · vLLM · SGLang · Giga Frost<br>{DOC_REF} · {DOC_VER} · {DOC_DATE}</div></div>
+  <div class="mm"><span class="pf">Technical field guide</span><br>NVIDIA L40S · vLLM · Giga Frost<br>{DOC_REF} · {DOC_VER} · {DOC_DATE}</div></div>
  <div class="cbody">
   <div class="kicker">{html.escape(t_main)}</div>
   <h1>{cover_h1}</h1>
@@ -204,7 +204,7 @@ def build_html():
   <div class="kvs">
    <div class="kv"><span>Operating system</span><b>Ubuntu 26.04 LTS (24.04 or newer)</b></div>
    <div class="kv"><span>Models</span><b>Qwen3.8-27B FP8 · Qwen4-35B-A3B FP8</b></div>
-   <div class="kv"><span>Engines</span><b>vLLM · SGLang, tensor parallel across two GPUs</b></div>
+   <div class="kv"><span>Engines</span><b>vLLM, tensor parallel across 2 or 4 GPUs</b></div>
    <div class="kv"><span>Gateway</span><b>Giga Frost: API keys, per-key limits, no prompt logging</b></div>
    <div class="kv"><span>Access</span><b>WireGuard VPN, optional public HTTPS with your own certificate</b></div>
   </div>

@@ -11,7 +11,7 @@ You start with no details. That is expected: **do not refuse and do not guess.**
 > 2. The server's floating (public) IP, from your cloud console.
 > 3. Which private network may still use SSH if the VPN is down? Default: the network your SSH connection comes from (I will tell you what I found).
 > 4. A short name for your first VPN device. Default: `admin-laptop`.
-> 5. Engine and model. Default: `vllm` with `27b`. (Other choices: `sglang`; model `qwen4`.)
+> 5. Which model? Default: `27b` (Qwen3.8-27B). Other choices: `qwen4` (Qwen4-35B-A3B), `small` (Qwen3.5-0.8B, quick test only).
 > 6. Which GPU cards should run the model (2, 4 or 8)? Default: all the cards in the server.
 > 7. Do you want a public web address (yes/no)? Default: no (the API and console are then at `https://10.66.0.1`, over the VPN only). If yes: the address, and copy the certificate and key to the server as `/tmp/fullchain.pem` and `/tmp/privkey.pem`.
 > 8. May the server restart by itself when the setup needs it (yes/no)? Default: no (I ask you first).
@@ -36,7 +36,7 @@ Give each command a time limit of 10 minutes.
 ## Step 3. Save the answers (one command)
 
 ```
-<ssh> 'cd ~/GigabrainFieldGuide && sudo ./gigafrost agent set GF_PUBLIC_IP=<2> GF_SSH_EXTRA_CIDR=<3> GF_VPN_FIRST_PERSON=<4> GF_ENGINE_NAME=<5 engine> GF_ENGINE_MODEL_KEY=<5 model> GF_ENGINE_GPUS=<6, e.g. 0,1,2,3; leave out for the default> GF_HTTPS=<7 yes|no> GF_AUTO_REBOOT=<8 yes|no>'
+<ssh> 'cd ~/GigabrainFieldGuide && sudo ./gigafrost agent set GF_PUBLIC_IP=<2> GF_SSH_EXTRA_CIDR=<3> GF_VPN_FIRST_PERSON=<4> GF_ENGINE_MODEL_KEY=<5 model> GF_ENGINE_GPUS=<6, e.g. 0,1,2,3; leave out for the default> GF_HTTPS=<7 yes|no> GF_AUTO_REBOOT=<8 yes|no>'
 ```
 
 If question 7 was yes, add: `GF_API_URL=<the address> GF_TLS_CERT_SRC=/tmp/fullchain.pem GF_TLS_KEY_SRC=/tmp/privkey.pem`.

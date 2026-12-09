@@ -26,6 +26,7 @@ default_flags() {
   local f
   case "$1/$2" in
     vllm/27b)    f="--tensor-parallel-size 2 --max-model-len 131072 --gpu-memory-utilization 0.90 --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_xml" ;;
+    vllm/small)  f="--tensor-parallel-size 2 --max-model-len 32768 --gpu-memory-utilization 0.90 --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder" ;;
     vllm/qwen4)  f="--tensor-parallel-size 2 --max-model-len 131072 --gpu-memory-utilization 0.90 --reasoning-parser qwen4 --enable-auto-tool-choice --tool-call-parser qwen4 --trust-remote-code" ;;
     sglang/27b)  f="--tp-size 2 --context-length 131072 --mem-fraction-static 0.88 --reasoning-parser qwen3 --tool-call-parser qwen3_coder --grammar-backend xgrammar --constrained-json-max-whitespace-cnt 10" ;;
     sglang/qwen4) f="--tp-size 2 --context-length 131072 --mem-fraction-static 0.88 --reasoning-parser qwen4 --tool-call-parser qwen4 --trust-remote-code --linear-attn-prefill-backend triton --linear-attn-decode-backend triton --mamba-ssm-dtype bfloat16" ;;   # refused above on L40S; kept for newer GPUs
@@ -61,8 +62,14 @@ explain_failure() {
 
 if [[ ${GF_MODE:-run} == run ]]; then
   head1 "Step engine · start the AI engine"
-  ask GF_ENGINE_NAME "Which engine do you want (vllm or sglang)?" "vllm" '^(vllm|sglang)$' "Type vllm or sglang."
-  ask GF_ENGINE_MODEL_KEY "Which model should it serve (27b or qwen4)?" "27b" '^(27b|qwen4)$' "Type 27b (Qwen3.8-27B) or qwen4 (Qwen4-35B-A3B)."
+  # The engine is vLLM. (SGLang still works when GF_ENGINE_NAME=sglang is set by hand, but it is not offered.)
+  [[ -n ${GF_ENGINE_NAME-} ]] || { save_conf GF_ENGINE_NAME vllm; GF_ENGINE_NAME=vllm; }
+  # Serve the model that was downloaded; only ask when more than one is on the server.
+  if [[ ${GF_ENGINE_MODELS-} =~ ^(27b|qwen4|small)$ ]]; then
+    [[ ${GF_EXPLICIT:-0} == 1 ]] || { [[ -n ${GF_ENGINE_MODEL_KEY-} ]] || save_conf GF_ENGINE_MODEL_KEY "$GF_ENGINE_MODELS"; GF_ENGINE_MODEL_KEY=${GF_ENGINE_MODEL_KEY:-$GF_ENGINE_MODELS}; }
+  fi
+  ask GF_ENGINE_MODEL_KEY "Which model should it serve (27b, qwen4 or small)?" "${GF_ENGINE_MODELS:-27b}" '^(27b|qwen4|small)$' "Type 27b, qwen4 or small."
+  [[ $GF_ENGINE_MODEL_KEY == both ]] && { save_conf GF_ENGINE_MODEL_KEY 27b; GF_ENGINE_MODEL_KEY=27b; }
   model_info "$GF_ENGINE_MODEL_KEY"
   if why=$(engine_unsupported "$GF_ENGINE_NAME" "$GF_ENGINE_MODEL_KEY"); then
     en=$GF_ENGINE_NAME; forget_answer GF_ENGINE_NAME; forget_answer GF_ENGINE_MODEL_KEY

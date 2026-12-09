@@ -17,6 +17,7 @@ model_info() {
   case ${1,,} in
     27b)   M_REPO=Qwen/Qwen3.8-27B-FP8;     M_DIR=$GF_MODELS_DIR/Qwen3.8-27B-FP8;     M_NAME=qwen3.8-27b;     M_LABEL="Qwen3.8-27B (FP8, about 29 GB)" ;;
     qwen4) M_REPO=Qwen/Qwen4-35B-A3B-FP8;   M_DIR=$GF_MODELS_DIR/Qwen4-35B-A3B-FP8;   M_NAME=qwen4-35b-a3b;   M_LABEL="Qwen4-35B-A3B (FP8, about 57 GB)" ;;
+    small) M_REPO=Qwen/Qwen3.5-0.8B;        M_DIR=$GF_MODELS_DIR/Qwen3.5-0.8B;        M_NAME=qwen3.5-0.8b;    M_LABEL="Qwen3.5-0.8B (quick test only, about 2 GB)" ;;
     *) return 1 ;;
   esac
 }
@@ -74,7 +75,7 @@ pull_image_if_missing() {  # pull_image_if_missing IMAGE "nice name"
 # Checks: config, tokenizer, and every weight file named in the index is there at the size Hugging Face reported
 # (exact size when a manifest from the last download exists, otherwise within the total the index declares).
 model_problem() {
-  model_info "$1" || { echo "Unknown model '$1' (use 27b or qwen4)."; return 0; }
+  model_info "$1" || { echo "Unknown model '$1' (use 27b, qwen4 or small)."; return 0; }
   [[ -d $M_DIR ]] || { echo "$M_LABEL has not been downloaded (no folder $M_DIR). Run: sudo ./gigafrost setup models"; return 0; }
   local out
   if out=$(python3 - "$M_DIR" "$GF_STATE_DIR/models/$(basename "$M_DIR").sizes.json" <<'PY'

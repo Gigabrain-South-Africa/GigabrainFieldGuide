@@ -11,8 +11,8 @@ require_stage docker
 
 selected_models() {  # which models this step looks after
   case ${GF_ENGINE_MODELS-} in
-    27b) echo 27b ;; qwen4) echo qwen4 ;; both) echo "27b qwen4" ;;
-    *) local k out=; for k in 27b qwen4; do model_info $k && [[ -d $M_DIR ]] && out+="$k "; done; echo "${out:-27b qwen4}" ;;
+    27b) echo 27b ;; qwen4) echo qwen4 ;; small) echo small ;; both) echo "27b qwen4" ;;
+    *) local k out=; for k in 27b qwen4 small; do model_info $k && [[ -d $M_DIR ]] && out+="$k "; done; echo "${out:-27b qwen4}" ;;
   esac
 }
 gb() { awk -v b="$1" 'BEGIN{printf "%.1f", b/1073741824}'; }
@@ -95,7 +95,12 @@ download_model() {  # download_model KEY
 
 if [[ ${GF_MODE:-run} == run ]]; then
   head1 "Step models · download the AI models"
-  ask GF_ENGINE_MODELS "Which models should be downloaded (27b, qwen4 or both)?" "${GF_ENGINE_MODEL_KEY:-27b}" '^(27b|qwen4|both|all)$' "Type 27b, qwen4 or both."
+  info "Which AI model do you want?"
+  info "  27b    Qwen3.8-27B: the recommended model (about 29 GB, 15 to 30 min to download)"
+  info "  qwen4  Qwen4-35B-A3B: larger and faster per user, needs a special engine build (about 57 GB)"
+  info "  small  Qwen3.5-0.8B: a tiny model for a quick test of the whole setup only (about 2 GB, 1 min)"
+  info "  (You can download another one later: sudo gigafrost setup models)"
+  GF_ACCEPT_DEFAULTS=0 ask GF_ENGINE_MODELS "Type 27b, qwen4 or small" "${GF_ENGINE_MODEL_KEY:-27b}" '^(27b|qwen4|small|both|all)$' "Type 27b, qwen4 or small."
   [[ $GF_ENGINE_MODELS == all ]] && save_conf GF_ENGINE_MODELS both
   # The token is optional (both models are public) and is typed hidden: never through ask(), never echoed, never logged.
   if [[ $GF_NONINTERACTIVE != 1 && ( -z ${GF_ENGINE_HF_TOKEN-} || ${GF_EXPLICIT:-0} == 1 ) ]]; then
