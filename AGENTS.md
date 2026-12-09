@@ -79,7 +79,7 @@ Use `sudo -E` so your exported answers reach the tool. Once a step has run, its 
 | 4 | gpu-link | nothing | 3 min (+10 min image download) | no |
 | 5 | models | nothing (HF token optional) | 15 to 40 min | no |
 | 6 | engine | nothing | 3 to 15 min | no |
-| 7 | gateway | access to the Giga Frost image (see 5) | 3 min | no |
+| 7 | gateway | nothing (public image; file fallback, see 5) | 3 min | no |
 | 8 | https (optional) | address, DNS record, certificate + key files on the server | 10 min | no |
 | 9 | selftest | nothing | 3 min | no |
 
@@ -92,7 +92,7 @@ Use `sudo -E` so your exported answers reach the tool. Once a step has run, its 
 | Before `vpn` | The floating IP. Which private network should keep SSH access |
 | `vpn` step, guided WireGuard | Optional: a person to import the VPN file and confirm it connects (`sudo cat /etc/gigafrost/vpn/clients/<name>.conf`) |
 | Before `preflight` and `driver` | Permission for the server to reboot (non-interactive mode reboots automatically) |
-| `gateway` cannot get the image | The image is private on GitHub Packages (`ghcr.io/gigabrain-south-africa/giga-frost`). Ask for a GitHub user + token with `read:packages`, or for the image file `giga-frost-<version>.tar` copied to `/tmp` |
+| `gateway` cannot get the image | The image is public (`ghcr.io/gigabrain-south-africa/giga-frost`): the server needs outbound HTTPS to ghcr.io and pkg-containers.githubusercontent.com. If that is blocked, ask for the image file `giga-frost-<version>.tar` copied to `/tmp` |
 | Before `https` | Whether a public address is wanted. If yes: the address, confirmation that the DNS A record points to the floating IP, and the certificate + key copied to `/tmp` |
 | Any step fails twice with the same FAIL line | The FAIL line and the newest log in `/var/log/gigafrost/` |
 
