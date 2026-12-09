@@ -24,6 +24,28 @@ When you have the answers:
   `mkdir -p ~/GigabrainFieldGuide && curl -fsSL https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C ~/GigabrainFieldGuide`
 - Map the answers to the variables in section 3 and follow section 4.
 
+## 0b. Help the person when they seem stuck
+
+Many people running this are not Linux or network experts. At every stage, watch for signs that the person is struggling:
+
+- they answer "I don't know", "where do I find that?", or ask what a word means;
+- the same step or check fails twice, or their reply doesn't match what you asked;
+- they paste an error, go quiet after a hand-off task, or sound frustrated or unsure.
+
+When you see any of these, **offer help before moving on**: say in one or two plain sentences what you need and why, then give the exact clicks or commands for their system (ask whether they use Windows, Mac or Linux if it matters). Offer one thing at a time, check it worked, then continue. Never take over a task that is theirs to do (connecting the VPN app, DNS, their certificate, cloud console settings); guide them through it instead. Common sticking points and the help to offer:
+
+| Where | Help to offer |
+|---|---|
+| SSH key refused (`UNPROTECTED PRIVATE KEY FILE`, `Permission denied`) | Windows PowerShell in the key's folder: `icacls <key> /inheritance:r /grant:r "$($env:USERNAME):R"`; Mac/Linux: `chmod 600 <key>`. Check the user name (often `ubuntu`) and that they use the floating IP from outside the cloud |
+| Finding the floating IP | Cloud console, the server's page: the public / floating / external IP, not the `10.x` or `192.168.x` one |
+| Loading the VPN file (`vpn` step) | Install WireGuard (wireguard.com/install). Show the file with `sudo cat /etc/gigafrost/vpn/clients/<name>.conf`; they copy all of it, then in WireGuard: **Add empty tunnel** (Windows/Mac) or **+ → Create from scratch**, paste, Save, Activate. Phone: `sudo ./gigafrost vpn show <name>` prints a QR code |
+| VPN will not connect | The cloud security group must allow inbound **UDP 51820**; the app must say Active; the file's `Endpoint` must be the floating IP |
+| DNS record (`https`, public) | In their DNS provider: add an **A record**, name = the address's first part (e.g. `api`), value = the floating IP. Cloudflare: Origin certificate needs the **orange** cloud |
+| Copying certificate files | From their laptop, in the folder with the files: `scp -i <key> fullchain.pem privkey.pem <user>@<server>:/tmp/`. Only those two files, never the SSH key |
+| Browser warning at `https://10.66.0.1` | Expected for the VPN-only address. Accept it, or install the server's CA: `sudo cat /etc/gigafrost/tls/internal-ca.crt` |
+| Admin password | Never paste it in chat. They read it themselves on the server: `sudo grep GF_ADMIN_PASSWORD /etc/gigafrost/gigafrost.env`, or set their own with `sudo ./gigafrost setup gateway` |
+| Anything else | The field guide's "If something goes wrong" table (docs/field-guide.md, section 6) maps every message the tool prints to a fix |
+
 ## 1. Goal and definition of done
 
 Deploy, on one Ubuntu server with **at least two NVIDIA L40S (48 GB)**:

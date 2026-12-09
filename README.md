@@ -2,7 +2,7 @@
 
 Set up a GPU server from a fresh Ubuntu install to a private, OpenAI-compatible AI endpoint: NVIDIA driver, Docker, the vLLM or SGLang inference engine serving Qwen models, and the GigaFrost gateway in front with keys and self-checks.
 
-You do not copy and paste commands. A setup tool takes you through each step, asks the few questions it needs, does the work, and checks the result before you move on.
+You do not copy and paste commands. A setup tool takes you through each step, asks the few questions it needs, does the work, and checks the result before you move on. Two ways to do it: let an AI agent run it for you, or follow the Quick start yourself (about 90 minutes, mostly downloads).
 
 ## What you need
 
@@ -32,35 +32,92 @@ The agent first asks you a short list of questions (how to log in to the server,
 
 ## Quick start
 
-On the server (no account needed):
+Follow these steps in order. Full explanations, every question and every error message are in the [field guide](docs/field-guide.md) ([PDF](docs/field-guide.pdf)).
+
+### Before you start
+
+- A server with **two NVIDIA L40S GPUs** and a fresh Ubuntu, its **SSH key file** and user name (usually `ubuntu`), and its **floating (public) IP** from your cloud console.
+- In your cloud's security group for the server, allow inbound **UDP 51820** (the VPN) and, for a public address, **TCP 443**.
+- On your laptop or phone, install the **WireGuard** app: [wireguard.com/install](https://www.wireguard.com/install/).
+- Optional, for a public address: a web address you control (e.g. `api.yourcompany.com`) and its certificate + private key files.
+
+### 1. Log in to the server
+
+From your laptop's terminal (Windows: PowerShell; Mac: Terminal), in the folder with your key:
+
+```bash
+ssh -i mykey.pem ubuntu@<floating IP>
+```
+
+The first time, answer `yes`. Key refused? Windows: `icacls mykey.pem /inheritance:r /grant:r "$($env:USERNAME):R"`; Mac: `chmod 600 mykey.pem`.
+
+### 2. Get the tool and start it
+
+On the server, paste this line and press Enter:
 
 ```bash
 mkdir -p ~/GigabrainFieldGuide && curl -fsSL https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/archive/refs/heads/main.tar.gz | tar xz --strip-components=1 -C ~/GigabrainFieldGuide
 ```
 
-No internet on the server: use the offline zip (`tools/make-kit --with-image`), see [docs/field-guide.md](docs/field-guide.md) section 2. Then:
+Then:
 
 ```bash
 cd ~/GigabrainFieldGuide
 sudo ./gigafrost
 ```
 
-`sudo ./gigafrost` shows how far the server is and offers the next step. Run it again after every step or reboot; it always picks up where you left off.
+The tool shows what is done, explains the next step and asks **"Start this step now?"**: press Enter. After each step it shows PASS/FAIL checks. Run `sudo ./gigafrost` again for the next step, and again after any restart. It always picks up where you left off.
 
-## Commands
+### 3. Answer the questions, step by step
+
+Press Enter to accept a suggested answer. What you need to do yourself:
+
+| Step | What you do |
+|---|---|
+| 0 · Check the server | Press Enter twice. If it asks to restart: `y`, wait a minute, log in again, `cd ~/GigabrainFieldGuide && sudo ./gigafrost`. |
+| 1 · Admin VPN | Press Enter for "1". Type the **floating IP**. Give your VPN access a short name (e.g. `thandi-laptop`). Load the VPN file the tool shows into the WireGuard app (copy the text, **Add empty tunnel**, paste, **Save**, **Activate**; phone: scan the QR code), then answer `y`. Press Enter to keep SSH from your current network as a backup. |
+| 2 · NVIDIA driver | Nothing. Answer `y` to the restart, wait a minute, log in again and run `sudo ./gigafrost`. |
+| 3 · Docker | Nothing. |
+| 4 · GPU pair | Press Enter for cards `0,1`. |
+| 5 · Models | Press Enter for both models. Press Enter to skip the Hugging Face token. This is the long wait (15 to 40 min); closing the window does not stop it. |
+| 6 · AI engine | Press Enter for `vllm` and `27b`. |
+| 7 · Gateway | Press Enter for user `admin`, then choose an **admin password** (16+ characters, a capital, a number, a symbol) and type it twice. Keep it safe. |
+| 8 · Address | `no` = the API and admin console are at `https://10.66.0.1`, over the VPN only. `yes` = your own address: first point its DNS A record at the floating IP and copy the two certificate files to the server (`scp -i mykey.pem fullchain.pem privkey.pem ubuntu@<server>:/tmp/`), then type the address and press Enter for the file paths. |
+| 9 · Self-test | Nothing. The API pauses for about a minute while it tests a restart. |
+
+### 4. Open the admin console and make an API key
+
+Open the address from step 8 in your browser (VPN only: switch the VPN on first; accept the one-time certificate warning). Sign in as `admin` with your admin password. Under **Virtual Keys**, create a key for each app or person.
+
+Your API is at `<address>/v1` in OpenAI format, model `qwen3.8-27b` (or `qwen4-35b-a3b`):
+
+```bash
+curl https://<address>/v1/chat/completions -H "Authorization: Bearer <your API key>" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"qwen3.8-27b","messages":[{"role":"user","content":"Hello"}],"max_tokens":2000}'
+```
+
+Done when `sudo ./gigafrost verify all` shows no FAIL. Stuck? Every message the tool prints is in the field guide's [If something goes wrong](docs/field-guide.md#6-if-something-goes-wrong) table.
+
+---
+
+## More information
+
+### Commands
 
 | Command | What it does |
 |---------|--------------|
-| `sudo ./gigafrost` | Guided mode: shows your progress and offers the next step |
+| `sudo ./gigafrost` | Guided mode: shows progress and offers the next step |
 | `sudo ./gigafrost progress` | Which steps are done |
 | `sudo ./gigafrost continue` | Do the next step |
 | `sudo ./gigafrost continue --all` | Do every remaining step, stopping at the first problem |
-| `sudo ./gigafrost setup <step>` | Do or redo one step, for example `setup driver` |
+| `sudo ./gigafrost setup <step>` | Do or redo one step (asks its questions again), for example `setup https` |
 | `sudo ./gigafrost verify <step>` | Check one step without changing anything |
 | `sudo ./gigafrost verify all` | Check every finished step |
 | `sudo ./gigafrost steps` | List the steps, what each does and how long it takes |
+| `sudo ./gigafrost vpn add/show/share/list/remove <name>` | Manage VPN access for more people |
 
-## The steps
+### The steps
 
 <!-- generated by tools/describe-steps --markdown; do not edit by hand -->
 | # | Step | What it does | Time | Questions |
@@ -77,20 +134,23 @@ sudo ./gigafrost
 | 9 | `selftest` | Run the full self-test | ~3 min | none |
 <!-- end generated -->
 
-All steps are in place. The full guide is [docs/field-guide.md](docs/field-guide.md) (PDF alongside). An optional speed test lives outside the setup: `sudo tools/benchmark.sh`.
+The `vpn` step is always required: admins reach the server only over the VPN. Step 8 gives the API and the admin console one HTTPS address: public with your own certificate, or VPN only. An optional speed test lives outside the setup: `sudo tools/benchmark.sh` (stops the engine for about 25 minutes).
 
-The `vpn` step is always required: admins reach the server only over a VPN. The `https` step is optional: it publishes the API at your own web address with your own certificate.
-
-## Where things are kept
+### Where things are kept
 
 | Path | Contents |
 |------|----------|
-| `/etc/gigafrost/gigafrost.env` | Your answers (mode 600). Keep it: it describes this deployment |
+| `/etc/gigafrost/gigafrost.env` | Your answers and the admin password (root only). Keep it: it describes the deployment |
+| `/etc/gigafrost/tls/` | Certificates for the address (key root only) |
 | `/var/lib/gigafrost/versions.lock` | The exact versions installed on this server |
 | `/var/log/gigafrost/` | A log of every step run, with every command |
 
 Every install uses the newest release available at the time you run it; `versions.lock` records what you got.
 
-## For agents
+### No internet on the server
 
-Read [`AGENTS.md`](AGENTS.md). In short: export the answers as `GF_*` variables, run `sudo -E GF_NONINTERACTIVE=1 ./gigafrost continue` one step at a time, stop at the human checkpoints, act on any FAIL line, and finish with `sudo ./gigafrost verify all`.
+Ask your Gigabrain contact for `GigabrainFieldGuide.zip` (built with `tools/make-kit --with-image`; it includes the gateway images). Copy it with `scp -i mykey.pem GigabrainFieldGuide.zip ubuntu@<server>:~/`, then on the server `cd ~ && sudo apt-get install -y unzip && unzip -o GigabrainFieldGuide.zip`.
+
+### For agents
+
+Read [`AGENTS.md`](AGENTS.md): it starts by asking the person for the details it needs, then drives `./gigafrost` step by step, stops at the human checkpoints and finishes with `sudo ./gigafrost verify all`.
