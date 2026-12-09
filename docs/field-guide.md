@@ -107,7 +107,7 @@ sudo ./gigafrost
 | 6 | `engine` (`stages/06-engine.sh`) | Starts vLLM or SGLang with a model | 3 to 15 min | engine, model |
 | 7 | `gateway` (`stages/07-gateway.sh`) | Giga Frost gateway: keys, limits, console | ~3 min | admin user, admin password |
 | 8 | `https` (`stages/08-https.sh`) | *Optional:* public HTTPS address | ~10 min | yes/no, web address, certificate files |
-| 9 | `selftest` (`stages/09-selftest.sh`) | Full end-to-end self-test *(being finished)* | ~5 min | nothing |
+| 9 | `selftest` (`stages/09-selftest.sh`) | Full end-to-end self-test | ~5 min | nothing |
 | 10 | `benchmark` (`stages/10-benchmark.sh`) | *Optional:* speed test *(being finished)* | ~30 min | nothing |
 
 The step list in the tool always matches this table: `sudo ./gigafrost steps`.
@@ -233,6 +233,13 @@ The step list in the tool always matches this table: `sudo ./gigafrost steps`.
 
 A combination that the current engine release cannot run is refused with the reason.
 
+| Engine + model | Tested on 2x L40S | Load time | Speed, one user |
+|---|---|---|---|
+| vLLM + Qwen3.8-27B | works | ~2.5 min | ~44 tokens/s |
+| SGLang + Qwen3.8-27B | works | ~2.3 min | ~36 tokens/s |
+| vLLM + Qwen4-35B-A3B | works (uses the engine's `qwen4` image) | ~3.6 min | ~126 tokens/s |
+| SGLang + Qwen4-35B-A3B | **refused on L40S**: its current Qwen4 kernels need newer GPUs | | |
+
 **What you see.** "Waiting for the engine to load the model onto the GPUs", then "Ready after N min". The first start is the slowest (up to ~15 min).
 
 **Done when** the engine is healthy, lists the model name (`qwen3.8-27b` or `qwen4-35b-a3b`), answers a chat question, streams, and handles a tool call. A check also confirms it has no port open on the server.
@@ -270,7 +277,7 @@ Then open http://localhost:8080 in your browser and log in. Create an API key fo
 
 **Done when** all gateway checks pass. Among them: no key gives 401, a wrong key gives 401, an over-limit key gets 429, oversized requests get 413, prompts are not in the logs, and the self-test key gets an answer from the engine.
 
-**Gateway image.** The step installs the Gigabrain **Giga Frost** build (`gigaforge/giga-frost`, the Giga Frost console). Your Gigabrain contact provides it as a file, `giga-frost-<version>.tar`. Copy it to the server before this step: `scp -i mykey.pem giga-frost-<version>.tar ubuntu@10.66.0.1:/tmp/`. The step loads it, uses the newest version present, and pins it.
+**Gateway image.** The step installs the Gigabrain **Giga Frost** build of the Bifrost gateway (Apache-2.0; licence files are in `/licenses` inside the image). It downloads `ghcr.io/gigabrain-south-africa/giga-frost` from GitHub Packages and pins the exact version it got. No internet access to `ghcr.io`? Ask your Gigabrain contact for the file `giga-frost-<version>.tar`, copy it to the server (`scp -i mykey.pem giga-frost-<version>.tar ubuntu@10.66.0.1:/tmp/`), and run the step again: it loads the file instead.
 
 ---
 
@@ -311,7 +318,7 @@ Any problem stops the step with nothing changed and a message saying what to fix
 
 ---
 
-### Step 9 · `selftest` · End-to-end self-test *(being finished)*
+### Step 9 · `selftest` · End-to-end self-test
 
 **What it does.** Tests the engine and, once the gateway is up, the whole path with the self-test key:
 
@@ -364,7 +371,7 @@ curl https://api.yourcompany.com/v1/chat/completions \
 | API answers 429 | That key's rate limit; wait or raise it in the console |
 | API answers 524 (public address) | Answer took over 100 s through Cloudflare; use streaming |
 | `Stopped after 3 tries` | Nothing was changed. Run the same command again and type an answer the message allows |
-| `The Giga Frost gateway image is not on this server` | Copy `giga-frost-<version>.tar` from your Gigabrain contact to `/tmp` on the server, then `sudo ./gigafrost setup gateway` |
+| `The Giga Frost gateway image could not be downloaded` | Let the server reach `ghcr.io`, or copy `giga-frost-<version>.tar` from your Gigabrain contact to `/tmp` on the server, then `sudo ./gigafrost setup gateway` |
 | `... Cloudflare Origin certificate ... GREY (DNS only)` | In Cloudflare DNS click the record's grey cloud so it turns orange (Proxied), or use a public certificate. Then `sudo ./gigafrost setup https` |
 | `Cannot read /tmp/....pem` | Copy the certificate files to the server first (step 8, "Before you start"), then `setup https` |
 | `certificate and the private key do not belong together` / `not for <your address>` / `has expired` | You copied the wrong files. Get the matching certificate + key for your address, copy them, `setup https` |
