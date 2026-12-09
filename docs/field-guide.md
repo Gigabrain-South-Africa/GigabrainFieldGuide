@@ -135,7 +135,7 @@ The step list in the tool always matches this table: `sudo ./gigafrost steps`.
 | Host name for this server | Press Enter to keep it, or a short name like `ai-server-1` |
 | Where should model weights live | Press Enter (`/opt/models`) |
 
-**What you see.** Package updates scroll by. If a new Linux kernel was installed, the tool asks to restart: answer `y`, then continue after the reboot.
+**What you see.** Package updates scroll by. If a new Linux kernel was installed, the tool shows **The server must restart now** and asks `Restart the server now?`: press Enter. Wait about 1 minute, log in again and run `cd ~/GigabrainFieldGuide && sudo ./gigafrost`.
 
 **Done when** all checks pass (GPUs found, disk, memory, internet, updates applied).
 
@@ -178,7 +178,7 @@ The step list in the tool always matches this table: `sudo ./gigafrost steps`.
 
 **What it does.** Installs the newest NVIDIA data-centre driver (the `-server-open` branch), switches on persistence mode, and holds the driver packages so an automatic update cannot break them. Then restarts the server.
 
-**Questions.** None. If it asks to restart the server, answer `y`, wait a minute, log in again and run `sudo ./gigafrost`.
+**Questions.** None. If it asks `Restart the server now?`, press Enter, wait a minute, log in again and run `sudo ./gigafrost`.
 
 **Done when** `nvidia-smi` shows at least two cards with 48 GB each, persistence is on, and the packages are held.
 

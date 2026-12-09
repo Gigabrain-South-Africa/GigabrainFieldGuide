@@ -166,15 +166,19 @@ record_version() {
 # reboot_if_needed STAGE "reason": a stage that needs a reboot stops here; re-running the stage after boot continues.
 reboot_if_needed() {
   local s=$1 why=$2
-  head1 "Reboot needed: $why"
-  info "After the reboot, log in again and carry on with: sudo ./gigafrost continue"
+  head1 "The server must restart now"
+  info "Why: $why."
+  info "What happens: your connection closes. Wait about 1 minute, log in again with the same ssh command,"
+  info "then run:  cd ~/GigabrainFieldGuide && sudo ./gigafrost"
+  info "Your answers and progress are kept."
   if [[ ${GF_AGENT-} == 1 && $GF_AUTO_REBOOT != 1 ]]; then
     die "Human checkpoint: the server must reboot ($why). Ask the person if it may reboot now. If yes: sudo ./gigafrost agent set GF_AUTO_REBOOT=yes && sudo ./gigafrost agent run"
   fi
-  if [[ $GF_AUTO_REBOOT == 1 ]] || confirm "Reboot now?" y; then
+  if [[ $GF_AUTO_REBOOT == 1 ]] || confirm "Restart the server now?" y; then
     [[ ${GF_AGENT-} == 1 ]] && echo "AGENT-REBOOTING: the server restarts now. Wait 2 minutes, reconnect, run: sudo ./gigafrost agent run"
+    info ""; info ">>> Restarting now. Log in again in about 1 minute and run: cd ~/GigabrainFieldGuide && sudo ./gigafrost"
     run systemctl reboot; sleep 600; exit 0     # wait for the shutdown: never run on into the next step
-  else die "Reboot when you are ready (sudo reboot), then carry on with: sudo ./gigafrost continue"; fi
+  else die "Not restarted. When you are ready run: sudo reboot . Then log in again and run: cd ~/GigabrainFieldGuide && sudo ./gigafrost"; fi
 }
 
 apt_quiet() { DEBIAN_FRONTEND=noninteractive apt-get -y -q -o Dpkg::Options::=--force-confold "$@"; }
