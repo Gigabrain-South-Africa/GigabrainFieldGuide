@@ -104,6 +104,7 @@ When you see any of these, **offer help before moving on**: say in one or two pl
 | Where | Help to offer |
 |---|---|
 | SSH key refused (`UNPROTECTED PRIVATE KEY FILE`, `Permission denied`) | Windows PowerShell in the key's folder: `icacls <key> /inheritance:r /grant:r "$($env:USERNAME):R"`; Mac/Linux: `chmod 600 <key>`. Check the user name (often `ubuntu`) and that they use the floating IP from outside the cloud |
+| SSH logs in but is very slow or hangs | Add `-o IPQoS=none` to the ssh command (some routers drop SSH's priority tags), and use that form for every command from then on |
 | Finding the floating IP | Cloud console, the server's page: the public / floating / external IP, not the `10.x` or `192.168.x` one |
 | Loading the VPN file (`vpn` step) | Install WireGuard (wireguard.com/install). Show the file with `sudo cat /etc/gigafrost/vpn/clients/<name>.conf`; they copy all of it, then in WireGuard: **Add empty tunnel** (Windows/Mac) or **+ → Create from scratch**, paste, Save, Activate. Phone: `sudo ./gigafrost vpn show <name>` prints a QR code |
 | VPN will not connect | The cloud security group must allow inbound **UDP 51820**; the app must say Active; the file's `Endpoint` must be the floating IP |

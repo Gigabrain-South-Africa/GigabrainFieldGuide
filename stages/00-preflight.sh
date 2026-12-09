@@ -24,6 +24,11 @@ if [[ ${GF_MODE:-run} == run ]]; then
 
   # Packet size (MTU). Some clouds give the public network card jumbo frames (e.g. 1558), but the internet
   # carries 1500: logins then work and big packets stall (slow or frozen SSH, a VPN that hangs).
+  # SSH priority tags (IPQoS): some home routers and ISP links drop tagged packets after login, so SSH
+  # logs in and then crawls. Send untagged traffic from the server side (the laptop side: see the guide).
+  printf '# gigafrost: no priority tags on SSH traffic (some routers drop them)\nIPQoS cs0 cs0\n' > /etc/ssh/sshd_config.d/10-gigafrost-qos.conf
+  sshd -t && run systemctl reload ssh
+
   head1 "Network packet size"
   printf '# gigafrost: find a working packet size when a path drops big packets\nnet.ipv4.tcp_mtu_probing = 1\n' > /etc/sysctl.d/60-gigafrost-net.conf
   run sysctl -q -p /etc/sysctl.d/60-gigafrost-net.conf
@@ -71,6 +76,7 @@ check "GPUs are L40S (found $(gpu_count_l40s) of $(gpu_count_pci))" test "$(gpu_
 check "RAM >= 32 GiB"                                 bash -c "[ \$(free -g | awk '/Mem:/{print \$2}') -ge 31 ]"
 check "Free disk >= 150 GB at ${GF_MODELS_DIR:-/opt/models}" bash -c "[ \$(df -BG --output=avail '${GF_MODELS_DIR:-/opt/models}' | tail -1 | tr -dc 0-9) -ge 150 ]"
 check "Internet-facing network cards use packet size 1500 or less" bash -c 'for d in $(ip -o route show default | awk "{print \$5}" | sort -u); do [ $(cat /sys/class/net/$d/mtu) -le 1500 ] || exit 1; done'
+check "SSH sends no priority tags (avoids frozen sessions)" bash -c "sshd -T | grep -qi '^ipqos cs0 cs0'"
 check "No reboot pending"                             test ! -f /var/run/reboot-required
 check "Compiler present (gcc)"                        command -v gcc
 check "Kernel headers for the running kernel"         test -d "/lib/modules/$(uname -r)/build"

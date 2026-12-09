@@ -418,7 +418,7 @@ curl https://api.yourcompany.com/v1/chat/completions \
 | `sglang cannot serve Qwen4-35B-A3B` | Choose `vllm` for Qwen4, or `sglang` with `27b` |
 | `That password is not strong enough` / `The two passwords are different` | At least 16 characters with a capital, a number and a symbol, not containing `admin`; type it the same way twice |
 | `SSH not open to the whole internet` (FAIL) | Someone added a firewall rule that lets SSH in from anywhere (for example `sudo ufw allow 22` or `ufw limit 22/tcp`). See it with `sudo ufw status`, remove it with `sudo ufw delete limit 22/tcp` (or `delete allow 22/tcp`), then `sudo ./gigafrost verify vpn`. Make sure you can still get in over the VPN or the private network first |
-| SSH (or the VPN) is very slow or freezes, although the login itself works | The server's internet-facing network card uses a packet size above 1500 (some clouds set 1558). Run `sudo ./gigafrost setup preflight`: it sets the card to 1500 and keeps it after restarts (check "Internet-facing network cards use packet size 1500 or less") |
+| SSH is very slow or freezes, although the login itself works | Your router or internet link drops SSH's priority tags. On your laptop add `-o IPQoS=none` to the ssh command (e.g. `ssh -o IPQoS=none -i mykey.pem ubuntu@<floating IP>`), or for good: add the line `IPQoS none` to `~/.ssh/config` (Mac/Linux) or `%USERPROFILE%\.ssh\config` (Windows). Step 0 also stops the server sending them. If it is still slow, the network card's packet size may be too big: `sudo ./gigafrost setup preflight` fixes that too |
 | `UNPROTECTED PRIVATE KEY FILE` (on your laptop) | See section 2 (`icacls` on Windows, `chmod 600` on Mac) |
 | Anything else | Send the newest file in `/var/log/gigafrost/` to your Gigabrain contact |
 

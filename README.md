@@ -55,6 +55,8 @@ The first time, answer `yes`.
 - Mac or Linux: `chmod 600 mykey.pem`
 - Windows (PowerShell, in the key's folder): `icacls mykey.pem /inheritance:r /grant:r "$($env:USERNAME):R"`
 
+**Login works but the session is very slow or freezes?** Add `-o IPQoS=none` to the ssh command: `ssh -o IPQoS=none -i mykey.pem ubuntu@<floating IP>` (some home routers drop SSH's priority tags).
+
 ### 2. Get the tool and start it
 
 On the server, paste this line and press Enter:
