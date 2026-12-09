@@ -33,7 +33,7 @@ agent_set() {
       GF_API_URL) [[ $v == http* ]] || v="https://$v"; v=${v%/} ;;
       GF_ENGINE_NAME) v=${v,,}; [[ $v =~ ^(vllm|sglang)$ ]] || { warn "GF_ENGINE_NAME must be vllm or sglang."; bad=1; continue; } ;;
       GF_ENGINE_MODEL_KEY) v=${v,,}; [[ $v =~ ^(27b|qwen4)$ ]] || { warn "GF_ENGINE_MODEL_KEY must be 27b or qwen4."; bad=1; continue; } ;;
-      GF_ENGINE_GPUS) v=${v// /}; [[ $v =~ ^[0-9]+,[0-9]+$ ]] || { warn "GF_ENGINE_GPUS must be two card numbers like 0,1."; bad=1; continue; } ;;
+      GF_ENGINE_GPUS) v=${v// /}; [[ $v =~ ^[0-9]+(,[0-9]+){1}$|^[0-9]+(,[0-9]+){3}$|^[0-9]+(,[0-9]+){7}$ ]] || { warn "GF_ENGINE_GPUS must be 2, 4 or 8 card numbers like 0,1 or 0,1,2,3."; bad=1; continue; } ;;
       GF_ADMIN_PASSWORD_SAVED) [[ ${v,,} == saved ]] || { warn "GF_ADMIN_PASSWORD_SAVED only accepts the word saved, and only after the PERSON confirmed it."; bad=1; continue; }; v=saved ;;
       GF_VPN_FIRST_PERSON) v=${v,,}; v=${v// /-} ;;
     esac

@@ -114,7 +114,7 @@ sudo ./gigafrost
 | 1 | `vpn` (`stages/01-vpn.sh`) | Admin VPN + firewall (always required) | ~5 min | VPN type, floating IP, your VPN name, backup SSH network |
 | 2 | `driver` (`stages/02-driver.sh`) | NVIDIA driver | ~5 min + reboot | nothing |
 | 3 | `docker` (`stages/03-docker.sh`) | Docker with GPU support | ~3 min | nothing |
-| 4 | `gpu-link` (`stages/04-gpu-link.sh`) | Picks the GPU pair, tests the link | ~3 min (+10 min first image download) | which two cards |
+| 4 | `gpu-link` (`stages/04-gpu-link.sh`) | Picks the GPU cards, tests the link | ~3 min (+10 min first image download) | which cards |
 | 5 | `models` (`stages/05-models.sh`) | Downloads the models | 15 to 40 min | which models, optional HF token |
 | 6 | `engine` (`stages/06-engine.sh`) | Starts vLLM or SGLang with a model | 3 to 15 min | engine, model |
 | 7 | `gateway` (`stages/07-gateway.sh`) | Giga Frost gateway: keys, limits, console | ~3 min | admin user, admin password |
@@ -200,15 +200,15 @@ The file is your key to the VPN: it is never written to a log. Show it again any
 
 ---
 
-### Step 4 · `gpu-link` · GPU pair and link test
+### Step 4 · `gpu-link` · GPU cards and link test
 
-**What it does.** Asks which two GPU cards will run the model, downloads the engine image the first time, then has the two cards add up a 256 MB block together ten times. That proves they can work as a pair, and measures how fast.
+**What it does.** Asks which GPU cards will run the model (2, 4 or 8; the model is split evenly across them, so more cards means more speed and room for users), downloads the engine image the first time, then has the chosen cards add up a 256 MB block together ten times. That proves they can work as a pair, and measures how fast.
 
 **Questions**
 
 | Question | What to answer |
 |---|---|
-| Which two GPU cards should serve the model | Press Enter for `0,1` (the tool lists your cards first) |
+| Which GPU cards should serve the model | Press Enter: all the server's cards, e.g. `0,1,2,3` (the tool lists your cards first). Type `0,1` to use only two |
 
 **What you see.** A card list, then a one-line result such as `bus bandwidth 17.0 GB/s, result correct`. "Cards cannot read each other's memory directly" is normal on cloud servers and not an error.
 

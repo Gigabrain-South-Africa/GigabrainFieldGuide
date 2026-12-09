@@ -26,14 +26,22 @@ forget_answer() { [[ -f $GF_CONF ]] && sed -i "/^$1=/d" "$GF_CONF"; unset "$1"; 
 
 # ---- GPU choice -----------------------------------------------------------------
 # gpus_problem "0,1": prints what is wrong and returns 0 when the choice is NOT usable; returns 1 when it is fine.
-gpus_problem() {
-  local list=$1 a b have
-  [[ $list =~ ^([0-9]+),([0-9]+)$ ]] || { echo "Type two card numbers with a comma between them, for example 0,1."; return 0; }
-  a=${BASH_REMATCH[1]}; b=${BASH_REMATCH[2]}
-  [[ $a != "$b" ]] || { echo "Card $a was typed twice. The model is split across two different cards, for example 0,1."; return 0; }
+gpu_list_count() { tr ',' '\n' <<<"$1" | grep -c . || true; }    # "0,1,2,3" -> 4
+# The suggested cards: all of them (2, 4 or 8), so the model uses the whole server.
+gpus_suggest() {
+  local n; n=$(nvidia-smi --query-gpu=index --format=csv,noheader 2>/dev/null | grep -c . || true)
+  if (( n >= 8 )); then echo 0,1,2,3,4,5,6,7; elif (( n >= 4 )); then echo 0,1,2,3; else echo 0,1; fi
+}
+gpus_problem() {  # prints what is wrong with a card list, or returns 1 when it is fine
+  local list=$1 have shown g n seen=" "
+  [[ $list =~ ^[0-9]+(,[0-9]+)*$ ]] || { echo "Type card numbers with commas between them, for example 0,1 or 0,1,2,3."; return 0; }
+  n=$(gpu_list_count "$list")
+  [[ $n == 2 || $n == 4 || $n == 8 ]] || { echo "Use 2, 4 or 8 cards (the model is split evenly across them); you typed $n."; return 0; }
   have=$(nvidia-smi --query-gpu=index --format=csv,noheader 2>/dev/null | tr -d ' ' | tr '\n' ' ' || true)
-  local shown=${have% }; shown=${shown// /, }
-  for g in $a $b; do
+  shown=${have% }; shown=${shown// /, }
+  for g in ${list//,/ }; do
+    [[ $seen == *" $g "* ]] && { echo "Card $g was typed twice. Use different cards, for example 0,1."; return 0; }
+    seen+="$g "
     [[ " $have" == *" $g "* ]] || { echo "This server has no GPU card number $g. The cards it has are: ${shown:-none found}."; return 0; }
   done
   return 1

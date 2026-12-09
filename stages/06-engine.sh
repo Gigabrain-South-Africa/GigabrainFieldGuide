@@ -78,6 +78,10 @@ if [[ ${GF_MODE:-run} == run ]]; then
   # Saved flags are reused (reproducible, and hand-editable in engine.env) as long as engine + model are unchanged.
   FLAGS=$(default_flags "$GF_ENGINE_NAME" "$GF_ENGINE_MODEL_KEY")
   if [[ ${GF_ENGINE_FLAGS_FOR-} == "$GF_ENGINE_NAME/$GF_ENGINE_MODEL_KEY" && -n ${GF_ENGINE_FLAGS-} ]]; then FLAGS=$GF_ENGINE_FLAGS; info "Using the settings saved in $GF_ENGINE_ENV."; fi
+  # Split the model across every chosen card (tensor parallel = number of cards), also in saved settings.
+  TP=$(gpu_list_count "$GF_ENGINE_GPUS")
+  FLAGS=$(sed -E "s/--tensor-parallel-size [0-9]+/--tensor-parallel-size $TP/; s/--tp-size [0-9]+/--tp-size $TP/" <<<"$FLAGS")
+  info "The model is split across $TP cards ($GF_ENGINE_GPUS)."
   save_engine_env GF_ENGINE_NAME "$GF_ENGINE_NAME"
   save_engine_env GF_ENGINE_MODEL_KEY "$GF_ENGINE_MODEL_KEY"
   save_engine_env GF_ENGINE_MODEL "$M_DIR"

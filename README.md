@@ -84,7 +84,7 @@ Press Enter to accept a suggested answer. What you need to do yourself:
 | 1 · Admin VPN | Press Enter for "1". Type the **floating IP**. Give your VPN access a short name (e.g. `thandi-laptop`). The tool prints your VPN file between two dashed lines: copy it, then in the WireGuard app **Add Empty Tunnel**, delete what is there, paste, **Save**, **Activate**. Back in the tool, press Enter at "Is the VPN switched on?". The tool then shows an `ssh … @10.66.0.1` command: run it in a **new** terminal window, and once it sees that login it tells you to carry on there with `sudo gigafrost`. Press Enter to keep SSH from your current network as a backup. |
 | 2 · NVIDIA driver | Nothing. Answer `y` to the restart, wait a minute, log in again and run `sudo ./gigafrost`. |
 | 3 · Docker | Nothing. |
-| 4 · GPU pair | Press Enter for cards `0,1`. |
+| 4 · GPU cards | Press Enter: the model is split across all the server's cards (`0,1,2,3` on a 4-card server). |
 | 5 · Models | Press Enter for both models. Press Enter to skip the Hugging Face token. This is the long wait (15 to 40 min); closing the window does not stop it. |
 | 6 · AI engine | Press Enter for `vllm` and `27b`. |
 | 7 · Gateway | Press Enter for user `admin`, then choose an **admin password** (16+ characters, a capital, a number, a symbol) and type it twice. **Put it in your password manager now:** the step only finishes when you type `saved`. |
@@ -157,13 +157,12 @@ Done when `sudo ./gigafrost verify all` shows no FAIL. Stuck? Every message the 
 | 1 | `vpn` | Set up the admin VPN (always required) | ~5 min | Type 1 or 2 (not sure? press Enter for 1); Public (floating) IP address of this server (shown in your cloud console); A short name for YOUR VPN access, e.g. thandi-laptop; Your VPN address range (CIDR); Also allow SSH from this private network |
 | 2 | `driver` | Install the NVIDIA driver | ~5 min + 1 reboot | none |
 | 3 | `docker` | Install Docker with GPU support | ~3 min | none |
-| 4 | `gpu-link` | Choose the GPU pair and test the link between them | ~3 min (+ about 10 min the first time, to download the engine image) | Which two GPU cards should serve the model (card numbers, comma between)? |
+| 4 | `gpu-link` | Choose the GPU cards and test the link between them | ~3 min (+ about 10 min the first time, to download the engine image) | Which GPU cards should serve the model (card numbers, comma between)? |
 | 5 | `models` | Download the AI models | ~15 to 40 min (27B is ~29 GB, Qwen4 is ~57 GB); seconds when they are already there | Which models should be downloaded (27b, qwen4 or both)? |
 | 6 | `engine` | Start the AI engine | ~3 to 10 min (first start of a model is the slowest) | Which engine do you want (vllm or sglang)?; Which model should it serve (27b or qwen4)? |
 | 7 | `gateway` | Start the GigaFrost gateway (API keys, limits, admin console) | ~3 min | none |
-| 8 | `https` | Address for the API and the admin console | ~2 min (VPN only), ~10 min plus getting your certificate (public address) | Set up a public HTTPS address now? Type yes or no; Your API web address, e.g. https://api.example.com; Public (floating) IP address of this server; Path to the certificate file on this server (PEM, full chain); Path to the private key file on this server (PEM) |
+| 8 | `https` | Address for the API and the admin console | ~2 min (VPN only), ~10 min plus getting your certificate (public address) | Your API web address, e.g. https://api.example.com; Public (floating) IP address of this server; Path to the certificate file on this server (PEM, full chain); Path to the private key file on this server (PEM) |
 | 9 | `selftest` | Run the full self-test | ~3 min | none |
-<!-- end generated -->
 
 The `vpn` step is always required: admins reach the server only over the VPN. Step 8 gives the API and the admin console one HTTPS address: public with your own certificate, or VPN only. An optional speed test lives outside the setup: `sudo tools/benchmark.sh` (stops the engine for about 25 minutes).
 
