@@ -20,7 +20,7 @@ You do not need to be a Linux expert. You run one tool, `sudo ./gigafrost`. It w
 |---|---|
 | **GPU server** | **At least two NVIDIA L40S GPUs (48 GB each)** in one server. With fewer, the first step stops and tells you why. |
 | **Operating system** | A fresh **Ubuntu 26.04 LTS** (24.04 or newer works). |
-| **Addresses** | The server's **private address** (e.g. `10.0.0.182`) and its **public "floating" IP** (e.g. `209.61.41.169`), both shown in your cloud console. |
+| **Addresses** | The server's **private address** (usually starts with `10.`, `172.` or `192.168.`) and its **public "floating" IP**, both shown in your cloud console. |
 | **Login** | A user name and SSH key file (e.g. `mykey.pem`). |
 | **Firewall / security group** | Allow inbound **UDP 51820** (VPN). For the optional public address, also **TCP 443**. |
 | **Disk** | At least **150 GB free** (the first step checks this): both models (27B ~29 GB, Qwen4 ~57 GB) plus ~60 GB of engine images. |
@@ -51,7 +51,7 @@ You do not need to be a Linux expert. You run one tool, `sudo ./gigafrost`. It w
 **Log in** from your laptop's terminal (use your key, user and address):
 
 ```
-ssh -i mykey.pem ubuntu@209.61.41.169
+ssh -i mykey.pem ubuntu@<floating IP>
 ```
 
 - From your own laptop, use the **floating IP**. From another server in the same cloud network, use the **private address**.
@@ -154,7 +154,7 @@ The step list in the tool always matches this table: `sudo ./gigafrost steps`.
 | Question | What to answer |
 |---|---|
 | Type 1 or 2 | Press Enter (1 = set up WireGuard here). Choose 2 only if you already have a company VPN that reaches this server; you then give its range, e.g. `10.8.0.0/24` |
-| Public (floating) IP address | The floating IP from the cloud console, e.g. `209.61.41.169` (not `10.x.x.x`) |
+| Public (floating) IP address | The floating IP from the cloud console (not the `10.x.x.x` one) |
 | A short name for YOUR VPN access | e.g. `thandi-laptop` (lower-case, digits, dashes) |
 | Is the VPN switched on? | Load the VPN file (below), switch it on in the app, then answer `y`. The tool waits up to 60 s for it to connect. Not ready yet? Answer `n`: the step continues and says clearly that the VPN is **not tested**; connect later and run `sudo ./gigafrost verify vpn` |
 | Also allow SSH from this private network | Press Enter. The suggestion is the private network your login comes from now, kept as a backup way in (only machines inside your cloud network can use it). `none` = VPN-only SSH; choose it only after the VPN is tested |

@@ -3,7 +3,7 @@
 # TITLE: Address for the API and the admin console
 # TIME: ~2 min (VPN only), ~10 min plus getting your certificate (public address)
 # WHY: Gives the API and the Giga Frost admin console one HTTPS address. Choose a public web address (for example https://api.example.com) with your own certificate and DNS, or answer no to use a private address that only works over the VPN (https://10.66.0.1, certificate made by this server). In both cases you open the address in a browser and sign in with the admin password from the gateway step. Before changing anything it checks that your address points to this server, that the port is open, that your certificate matches the address, and that your Cloudflare DNS setting (grey or orange cloud) suits your type of certificate.
-# Proven on: GigaForge_DevQuadGPU1, ledger steps S7.5-S7.9 (nexus.giga-forge.com, Cloudflare Origin cert, Caddy).
+# Proven on: GigaForge_DevQuadGPU1, ledger steps S7.5-S7.9 (a test address behind Cloudflare, Cloudflare Origin cert, Caddy).
 source "$(dirname "$(readlink -f "$0")")/../lib/common.sh"
 source "$GF_ROOT/lib/vpn.sh"
 source "$GF_ROOT/lib/gateway.sh"
