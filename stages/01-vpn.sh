@@ -125,7 +125,10 @@ if [[ ${GF_VPN_MODE:-1} == 1 ]]; then
   check "WireGuard port ${WG_PORT}/udp open in firewall"  bash -c "ufw status | grep -q '^${WG_PORT}/udp'"
   check "At least one person has VPN access"              bash -c "ls $WG_DIR/clients/*.conf >/dev/null 2>&1"
   if vpn_any_handshake; then check "A person has connected over the VPN" true
-  else warn "Nobody has connected over the VPN yet. Connect, then run: sudo ./gigafrost verify vpn"; fi
+  else
+    warn "IMPORTANT: the VPN has NOT been tested yet. Until someone connects, SSH works only from ${GF_SSH_EXTRA_CIDR:-the backup network}."
+    warn "Load the VPN file on your laptop, switch it on, then run: sudo ./gigafrost verify vpn   (it must show 'A person has connected')"
+  fi
 fi
 gate
 [[ ${GF_VPN_MODE:-1} == 1 ]] && info "Add more people any time: sudo ./gigafrost vpn add <name>   (list: sudo ./gigafrost vpn list)"

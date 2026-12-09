@@ -127,9 +127,15 @@ if [[ ${GF_MODE:-run} == run ]]; then
 
   head1 "Installing HTTPS"
   install -d -m 700 "$TLS_DIR"
-  install -m 644 "$GF_TLS_CERT_SRC" "$TLS_DIR/api.crt"
-  install -m 600 "$GF_TLS_KEY_SRC"  "$TLS_DIR/api.key"
-  info "Certificate copied to $TLS_DIR. You can delete the copies in /tmp now."
+  [[ $GF_TLS_CERT_SRC -ef $TLS_DIR/api.crt ]] || install -m 644 "$GF_TLS_CERT_SRC" "$TLS_DIR/api.crt"
+  [[ $GF_TLS_KEY_SRC  -ef $TLS_DIR/api.key ]] || install -m 600 "$GF_TLS_KEY_SRC"  "$TLS_DIR/api.key"
+  info "Certificate installed in $TLS_DIR (the key is readable by root only)."
+  if [[ $GF_TLS_CERT_SRC == /tmp/* || $GF_TLS_KEY_SRC == /tmp/* ]]; then
+    if confirm "Delete the uploaded copies in /tmp now? (the private key should not stay there)" y; then
+      rm -f -- "$GF_TLS_CERT_SRC" "$GF_TLS_KEY_SRC"; info "Deleted the copies in /tmp."
+      save_conf GF_TLS_CERT_SRC "$TLS_DIR/api.crt"; save_conf GF_TLS_KEY_SRC "$TLS_DIR/api.key"   # re-runs reuse the installed pair
+    else info "Delete them yourself when done: sudo rm $GF_TLS_CERT_SRC $GF_TLS_KEY_SRC"; fi
+  fi
 
   # Firewall: behind Cloudflare only Cloudflare may connect (otherwise anyone could skip it via the IP).
   ufw status numbered | grep -q "gigafrost: HTTPS" && while n=$(ufw status numbered | grep "gigafrost: HTTPS" | head -1 | sed 's/^\[ *\([0-9]*\)\].*/\1/'); [[ -n $n ]]; do ufw --force delete "$n" >/dev/null; done

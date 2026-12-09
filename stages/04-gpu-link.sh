@@ -21,6 +21,8 @@ if [[ ${GF_MODE:-run} == run ]]; then
   tries=0
   while true; do
     ask GF_ENGINE_GPUS "Which two GPU cards should serve the model (card numbers, comma between)?" "0,1" '^[0-9]+,[0-9]+$' "Type two card numbers with a comma between them, for example 0,1."
+    IFS=, read -r _a _b <<<"$GF_ENGINE_GPUS"   # keep the pair in ascending order: 1,0 -> 0,1
+    [[ $_a =~ ^[0-9]+$ && $_b =~ ^[0-9]+$ ]] && (( _a > _b )) && save_conf GF_ENGINE_GPUS "$_b,$_a"
     why=$(gpus_problem "$GF_ENGINE_GPUS") || break
     warn "$why"; forget_answer GF_ENGINE_GPUS; tries=$((tries+1))
     [[ $GF_NONINTERACTIVE == 1 || $tries -ge 3 ]] && die "No usable GPU pair was chosen. Nothing was changed. Run again and type two different card numbers from the list above, for example 0,1."

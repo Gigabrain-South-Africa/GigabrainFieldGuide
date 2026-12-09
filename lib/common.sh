@@ -35,7 +35,7 @@ warn()  { printf '%s! %s%s\n' "$C_WARN" "$*" "$C_OFF" >&2; }
 die()   {
   printf '%sx %s%s\n' "$C_BAD" "$*" "$C_OFF" >&2
   # Inside a step: tell people how to change a saved answer (guided mode reuses answers).
-  [[ -n ${STEP-} && ${GF_MODE:-run} == run ]] && printf '  To change any answer you gave, run: sudo ./gigafrost setup %s\n' "$STEP" >&2
+  [[ -n ${STEP-} && ${GF_MODE:-run} == run && -z ${GF_NO_ANSWER_HINT-} ]] && printf '  To change any answer you gave, run: sudo ./gigafrost setup %s\n' "$STEP" >&2
   exit 1
 }
 
@@ -67,8 +67,11 @@ load_conf() { [[ -f $GF_CONF ]] && { set -a; source "$GF_CONF"; set +a; }; retur
 save_conf() {  # save_conf KEY VALUE
   local k=$1 v=$2
   mkdir -p "$GF_ETC"; touch "$GF_CONF"; chmod 600 "$GF_CONF"
-  if grep -q "^$k=" "$GF_CONF"; then sed -i "s|^$k=.*|$k=$(printf '%q' "$v")|" "$GF_CONF"
-  else printf '%s=%q\n' "$k" "$v" >> "$GF_CONF"; fi
+  local q; if [[ $v =~ ^[A-Za-z0-9_.,/:@+=-]*$ ]]; then q=$v; else q=$(printf '%q' "$v"); fi   # 0,1 stays 0,1 (not 0\,1)
+  if grep -q "^$k=" "$GF_CONF"; then
+    local tmp; tmp=$(mktemp); K=$k Q=$q awk -F= -v OFS== '$1==ENVIRON["K"]{print ENVIRON["K"], ENVIRON["Q"]; next} {print}' "$GF_CONF" > "$tmp"
+    cat "$tmp" > "$GF_CONF"; rm -f "$tmp"     # rewrite in place: keeps mode 600 and any bind mount
+  else printf '%s=%s\n' "$k" "$q" >> "$GF_CONF"; fi
   printf -v "$k" '%s' "$v"; export "${k?}"
 }
 
@@ -90,6 +93,9 @@ ask() {
     else read -r -p "  ? $q: " ans </dev/tty 2>/dev/null || die "No answer received (the input closed). Nothing was changed by this question. Run the command again in a normal terminal."; fi
     ans=$(xargs <<<"$ans" 2>/dev/null || echo "$ans")   # trim spaces around the answer
     ans=${ans:-$def}
+    if [[ -n $ans && -n $re && ! $ans =~ $re ]]; then   # forgive capitals and stray spaces: "VLLM", " 0 , 1 "
+      local alt=${ans,,}; alt=${alt// /}; [[ $alt =~ $re ]] && ans=$alt
+    fi
     if [[ -n $ans ]] && [[ -z $re || $ans =~ $re ]]; then save_conf "$k" "$ans"; return 0; fi
     tries=$((tries+1))
     [[ $tries -ge 3 ]] && die "Stopped after 3 tries. Nothing was changed by this question. Run the step again when you have the answer."
@@ -100,12 +106,15 @@ ask() {
 
 # confirm "Question" [default y|n]  -> returns 0 for yes
 confirm() {
-  local q=$1 def=${2:-y} ans
+  local q=$1 def=${2:-y} ans tries=0
   if [[ $GF_NONINTERACTIVE == 1 ]]; then [[ $def == y ]]; return; fi
   while true; do
     read -r -p "  ? $q [$( [[ $def == y ]] && echo Y/n || echo y/N )]: " ans </dev/tty 2>/dev/null || die "No answer received (the input closed). Nothing more was changed. Run the command again in a normal terminal."
-    ans=${ans:-$def}
-    case ${ans,,} in y|yes) return 0 ;; n|no) return 1 ;; *) warn "Please type y or n." ;; esac
+    ans=$(xargs <<<"$ans" 2>/dev/null || echo "$ans"); ans=${ans:-$def}
+    case ${ans,,} in y|yes) return 0 ;; n|no) return 1 ;; esac
+    tries=$((tries+1))
+    [[ $tries -ge 3 ]] && die "Stopped after 3 tries: this question needs y or n. Nothing more was changed. Run the step again."
+    warn "Please type y or n."
   done
 }
 
@@ -140,7 +149,7 @@ skip_step() {
 stage_passed()  { [[ -f $GF_STATE_DIR/$1.passed ]]; }
 stage_skipped() { [[ -f $GF_STATE_DIR/$1.skipped ]]; }
 stage_done()    { stage_passed "$1" || stage_skipped "$1"; }
-require_stage() { stage_passed "$1" || die "Step '$1' is not done yet. Do it first: sudo ./gigafrost setup $1"; }
+require_stage() { stage_passed "$1" || GF_NO_ANSWER_HINT=1 die "Step '$1' is not done yet. Do it first: sudo ./gigafrost setup $1"; }
 
 # record_version COMPONENT VALUE: what "latest" resolved to on this run.
 record_version() {

@@ -23,7 +23,7 @@ You do not need to be a Linux expert. You run one tool, `sudo ./gigafrost`. It w
 | **Addresses** | The server's **private address** (e.g. `10.0.0.182`) and its **public "floating" IP** (e.g. `209.61.41.169`), both shown in your cloud console. |
 | **Login** | A user name and SSH key file (e.g. `mykey.pem`). |
 | **Firewall / security group** | Allow inbound **UDP 51820** (VPN). For the optional public address, also **TCP 443**. |
-| **Disk** | About 100 GB free for both models (27B ~29 GB, Qwen4 ~57 GB) plus ~60 GB for engine images. |
+| **Disk** | At least **150 GB free** (the first step checks this): both models (27B ~29 GB, Qwen4 ~57 GB) plus ~60 GB of engine images. |
 | **Time** | About 90 minutes, mostly downloads. |
 | **Public address (optional)** | A web address you control (e.g. `api.yourcompany.com`), its DNS, and a certificate + private key for it. |
 
@@ -39,6 +39,9 @@ You do not need to be a Linux expert. You run one tool, `sudo ./gigafrost`. It w
 | **Engine** | The program that runs the AI model on the GPUs (vLLM or SGLang). |
 | **Gateway** | Giga Frost: the front door to the engine. It checks API keys and applies limits. |
 | **API key** | A secret string an app sends with each request to prove it may use the AI. |
+| **sudo** | Put in front of a command to run it as administrator. If it asks for a password, it is your own login password. |
+| **Certificate** | The file that proves to browsers that your address is really yours. It comes with a private key file that must stay secret. |
+| **DNS record** | The entry that points your web address (e.g. `api.yourcompany.com`) to the server's floating IP. |
 | **Grey / orange cloud** | Cloudflare DNS setting: grey = "DNS only", orange = "Proxied" through Cloudflare. |
 
 ---
@@ -54,6 +57,9 @@ ssh -i mykey.pem ubuntu@209.61.41.169
 - From your own laptop, use the **floating IP**. From another server in the same cloud network, use the **private address**.
 - The first time, answer `yes` to `Are you sure you want to continue connecting?`.
 - Windows: `ssh` and `scp` are built in (no PuTTY needed). Run them in the folder that holds your key file.
+- Windows, error `UNPROTECTED PRIVATE KEY FILE`: in PowerShell, in that folder, run once:
+  `icacls mykey.pem /inheritance:r /grant:r "$($env:USERNAME):R"`
+- Mac or Linux, the same error: run once `chmod 600 mykey.pem`.
 
 **Get the tool.** Your Gigabrain contact gives you **one** of these:
 
@@ -152,8 +158,8 @@ The step list in the tool always matches this table: `sudo ./gigafrost steps`.
 | Type 1 or 2 | Press Enter (1 = set up WireGuard here). Choose 2 only if you already have a company VPN that reaches this server; you then give its range, e.g. `10.8.0.0/24` |
 | Public (floating) IP address | The floating IP from the cloud console, e.g. `209.61.41.169` (not `10.x.x.x`) |
 | A short name for YOUR VPN access | e.g. `thandi-laptop` (lower-case, digits, dashes) |
-| Is the VPN switched on? | Load the VPN file (below), switch it on in the app, then answer `y`. The tool waits up to 60 s for it to connect |
-| Also allow SSH from this private network | Press Enter (keeps your current way in as a backup). `none` = VPN-only SSH |
+| Is the VPN switched on? | Load the VPN file (below), switch it on in the app, then answer `y`. The tool waits up to 60 s for it to connect. Not ready yet? Answer `n`: the step continues and says clearly that the VPN is **not tested**; connect later and run `sudo ./gigafrost verify vpn` |
+| Also allow SSH from this private network | Press Enter. The suggestion is the private network your login comes from now, kept as a backup way in (only machines inside your cloud network can use it). `none` = VPN-only SSH; choose it only after the VPN is tested |
 
 **Loading your VPN file.** The tool shows the file and four ways to load it:
 
@@ -174,7 +180,7 @@ The step list in the tool always matches this table: `sudo ./gigafrost steps`.
 
 **What it does.** Installs the newest NVIDIA data-centre driver (the `-server-open` branch), switches on persistence mode, and holds the driver packages so an automatic update cannot break them. Then restarts the server.
 
-**Questions.** None. Answer `y` to the restart.
+**Questions.** None. If it asks to restart the server, answer `y`, wait a minute, log in again and run `sudo ./gigafrost`.
 
 **Done when** `nvidia-smi` shows at least two cards with 48 GB each, persistence is on, and the packages are held.
 
@@ -311,12 +317,14 @@ Then open http://localhost:8080 in your browser and log in. Create an API key fo
 
 **Before changing anything** the tool checks that:
 
-- the certificate and key belong together, cover your address and have at least 30 days left;
+- the certificate and key belong together, cover your address and have not expired;
 - your address points to this server or to Cloudflare;
 - **the grey/orange setting suits the certificate type**;
 - port 443 is reachable.
 
 Any problem stops the step with nothing changed and a message saying what to fix.
+
+After installing, the tool offers to **delete the uploaded copies in `/tmp`** (answer `y`): the private key should not stay there. The installed copy is in `/etc/gigafrost/tls/`, readable by root only.
 
 **Done when** the address answers over HTTPS with a trusted certificate. The checks also confirm that unknown paths give 404, port 80 is closed, old TLS 1.1 is refused, calls without a key get 401 and, if orange, 443 accepts only Cloudflare. Then delete the copies: `sudo rm /tmp/fullchain.pem /tmp/privkey.pem`.
 
@@ -331,7 +339,7 @@ Any problem stops the step with nothing changed and a message saying what to fix
 - chat, streaming, tool calls and JSON output;
 - a long prompt;
 - 8 requests at once;
-- restart survival.
+- restart survival (the engine restarts once: the API is unavailable for about a minute during this step).
 
 Prints a results table. Run it any time with `sudo ./gigafrost verify selftest`.
 
@@ -381,7 +389,14 @@ curl https://api.yourcompany.com/v1/chat/completions \
 | `certificate and the private key do not belong together` / `not for <your address>` / `has expired` | You copied the wrong files. Get the matching certificate + key for your address, copy them, `setup https` |
 | `Share links need the optional https step` | Use `sudo ./gigafrost vpn show <name>` (QR code / file) instead, or do step 8 first |
 | VPN: `No connection yet` | WireGuard app shows Active? UDP 51820 allowed in the cloud security group? Endpoint in the file = floating IP:51820? |
-| VPN: `Skipped. Nobody has tested the VPN yet` | Connect later, then `sudo ./gigafrost verify vpn` |
+| VPN: `Skipped. Nobody has tested the VPN yet` / `the VPN has NOT been tested yet` | Connect later, then `sudo ./gigafrost verify vpn` |
+| `Please type y or n` | Type `y` or `n` and press Enter. After 3 other answers the step stops without changing anything |
+| `'<answer>' is not valid here` | The message lists what is allowed (capitals and spaces are fine). After 3 tries the step stops; run it again |
+| `Step '<name>' is not done yet. Do it first` | Steps run in order. Run the command it shows, then the one you wanted |
+| `No answer received (the input closed)` | The window or connection closed during a question. Log in again and run the same command |
+| `sglang cannot serve Qwen4-35B-A3B` | Choose `vllm` for Qwen4, or `sglang` with `27b` |
+| `That password is not strong enough` / `The two passwords are different` | At least 16 characters with a capital, a number and a symbol, not containing `admin`; type it the same way twice |
+| `UNPROTECTED PRIVATE KEY FILE` (on your laptop) | See section 2 (`icacls` on Windows, `chmod 600` on Mac) |
 | Anything else | Send the newest file in `/var/log/gigafrost/` to your Gigabrain contact |
 
 ---

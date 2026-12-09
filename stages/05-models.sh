@@ -95,7 +95,8 @@ download_model() {  # download_model KEY
 
 if [[ ${GF_MODE:-run} == run ]]; then
   head1 "Step models · download the AI models"
-  ask GF_ENGINE_MODELS "Which models should be downloaded (27b, qwen4 or both)?" "both" '^(27b|qwen4|both)$' "Type 27b, qwen4 or both."
+  ask GF_ENGINE_MODELS "Which models should be downloaded (27b, qwen4 or both)?" "both" '^(27b|qwen4|both|all)$' "Type 27b, qwen4 or both."
+  [[ $GF_ENGINE_MODELS == all ]] && save_conf GF_ENGINE_MODELS both
   # The token is optional (both models are public) and is typed hidden: never through ask(), never echoed, never logged.
   if [[ $GF_NONINTERACTIVE != 1 && ( -z ${GF_ENGINE_HF_TOKEN-} || ${GF_EXPLICIT:-0} == 1 ) ]]; then
     info "A Hugging Face token is optional (both models are public). It only helps if downloads get rate-limited. What you type is hidden."
