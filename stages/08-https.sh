@@ -281,6 +281,7 @@ else
   CURL_CA=()
 fi
 CA_ARG=${CURL_CA[*]:-}; export CA_ARG
+check "Port 443 is open in the firewall"                     bash -c "ufw status | grep -qE '^443/tcp +ALLOW'"
 check "HTTPS proxy is running and stable"                   bash -c "sleep 2; [ \"\$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' gigafrost-https)\" = 'running 0' ] && ss -tlnH 'sport = :443' | grep -q ."
 check "HTTPS proxy restarts after a reboot"                  bash -c "docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' gigafrost-https | grep -q unless-stopped"
 check "$URL answers over HTTPS (trusted certificate)"        bash -c "curl -fsS -m 15 \$CA_ARG --resolve \$RES \$URL/.well-known/gigafrost-check | grep -q gigafrost-ok"

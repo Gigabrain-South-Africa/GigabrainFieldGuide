@@ -100,6 +100,8 @@ if [[ ${GF_MODE:-run} == run ]]; then
     die "Firewall not enabled yet (this protects you from being locked out)."
   fi
 
+  # Keep the rules other steps own (step 8: port 443). A reset would drop them, and Cloudflare would time out.
+  keep=$(ufw show added 2>/dev/null | grep -E "^ufw .*comment 'gigafrost: HTTPS" || true)
   run ufw --force reset >/dev/null
   run ufw default deny incoming
   run ufw default allow outgoing
@@ -107,6 +109,8 @@ if [[ ${GF_MODE:-run} == run ]]; then
   [[ $GF_SSH_EXTRA_CIDR != none ]] && run ufw allow from "$GF_SSH_EXTRA_CIDR" to any port 22 proto tcp comment 'gigafrost: SSH private network'
   [[ $GF_VPN_MODE == 1 ]] && run ufw allow "$WG_PORT/udp" comment 'gigafrost: WireGuard'
   [[ $GF_VPN_MODE == 1 ]] && run ufw allow in on "$WG_IF" comment 'gigafrost: anything over the VPN'
+  while IFS= read -r r; do [[ -n $r ]] && eval "${r/#ufw /ufw }" >/dev/null; done <<<"$keep"
+  [[ -n $keep ]] && info "Kept the HTTPS (port 443) rules from step 8."
   run ufw --force enable
   info "Firewall is on: SSH only from the VPN${GF_SSH_EXTRA_CIDR:+ and $GF_SSH_EXTRA_CIDR}."
 fi
