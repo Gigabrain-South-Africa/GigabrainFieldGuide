@@ -111,7 +111,7 @@ if [[ ${GF_MODE:-run} == run ]]; then
   # ---- firewall: SSH only from the VPN (+ a private network the user names), never locking out this session
   me=$(ssh_client_ip)
   def_extra=none
-  if [[ -n $me ]] && is_private_ip "$me"; then def_extra=$(python3 -c "import ipaddress,sys;print(ipaddress.ip_network(sys.argv[1]+'/24',strict=False))" "$me"); fi
+  if [[ -n $me ]] && is_private_ip "$me" && ! ip_in_cidr "$me" "$GF_VPN_CIDR"; then def_extra=$(python3 -c "import ipaddress,sys;print(ipaddress.ip_network(sys.argv[1]+'/24',strict=False))" "$me"); fi
   # Not logged in from a private network (e.g. straight over the internet): suggest this server's own private network.
   if [[ $def_extra == none ]]; then
     own_priv=$(ip -4 -o addr show scope global | awk '{print $4}' | while read -r c; do is_private_ip "${c%/*}" && [[ ${c%/*} != ${WG_NET:-10.66.0}.* ]] && echo "$c"; done | head -1 || true)
