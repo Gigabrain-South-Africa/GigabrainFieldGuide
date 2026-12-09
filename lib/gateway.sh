@@ -112,9 +112,9 @@ EOF
 
 write_gateway_config() {  # write_gateway_config MODEL
   local model=$1
-  MODEL=$model ENGINE=$GF_ENGINE_URL python3 - "$GF_GATEWAY_DIR/config.json" <<'PY'
+  MODEL=$model ENGINE=$GF_ENGINE_URL ORIGIN=${GF_GATEWAY_PUBLIC_ORIGIN-} python3 - "$GF_GATEWAY_DIR/config.json" <<'PY'
 import json, os, sys
-m, eng = os.environ["MODEL"], os.environ["ENGINE"]
+m, eng, origin = os.environ["MODEL"], os.environ["ENGINE"], os.environ.get("ORIGIN", "")
 cfg = {
   "source_of_truth": "config.json",
   "encryption_key": "env.BIFROST_ENCRYPTION_KEY",
@@ -122,7 +122,7 @@ cfg = {
   "client": {
     "enforce_auth_on_inference": True,
     "allow_direct_keys": False,
-    "allowed_origins": [],            # localhost only: the console is reached through an SSH tunnel
+    "allowed_origins": [origin] if origin else [],   # the public console address (https step), plus localhost
     "enable_logging": True,
     "disable_content_logging": True,  # usage and timings only, never prompts or answers
     "log_retention_days": 30,
@@ -246,3 +246,35 @@ ghcr_pull_with_login() {
   docker logout ghcr.io >/dev/null 2>&1 || true   # belt and braces: nothing stored in the normal config either
   return $rc
 }
+
+# gw_set_public_url URL: called by the https step once the public address is known. The console
+# is served at that address, so its origin must be allowed; everything else is unchanged.
+gw_set_public_url() {
+  local origin
+  origin=$(python3 -c 'import sys,urllib.parse as u; p=u.urlsplit(sys.argv[1]); print(f"{p.scheme}://{p.netloc}" if p.scheme=="https" and p.netloc else "")' "$1")
+  [[ -n $origin ]] || die "Internal error: '$1' is not an https:// address."
+  save_conf GF_GATEWAY_PUBLIC_ORIGIN "$origin"
+  [[ -f $GF_GATEWAY_DIR/config.json ]] || return 0   # gateway not set up yet: picked up when it is
+  python3 - "$GF_GATEWAY_DIR/config.json" "$origin" <<'PY'
+import json, sys
+p, o = sys.argv[1], sys.argv[2]
+c = json.load(open(p)); c["client"]["allowed_origins"] = [o]
+json.dump(c, open(p + ".new", "w"), indent=2)
+PY
+  # Replace by rename is wrong for a bind-mounted file (the container keeps the old inode): copy over it.
+  cat "$GF_GATEWAY_DIR/config.json.new" > "$GF_GATEWAY_DIR/config.json"; rm -f "$GF_GATEWAY_DIR/config.json.new"
+  run docker compose -f "$GF_GATEWAY_DIR/compose.yaml" restart gateway
+  gw_wait_healthy || die "The gateway did not come back after setting its public address. See: docker logs $GF_GATEWAY_NAME"
+  info "Gateway console allowed at $origin"
+}
+
+# gw_console_login BASE_URL [curl args...]: logs in with the admin password, prints the HTTP code;
+# leaves the session cookie in $GW_COOKIES. Password goes via stdin, never on the command line.
+gw_console_login() {
+  local base=$1; shift
+  GW_COOKIES=${GW_COOKIES:-$(mktemp)}
+  python3 -c 'import json,os; print(json.dumps({"username":os.environ["GF_ADMIN_USER"],"password":os.environ["GF_ADMIN_PASSWORD"]}))' \
+    | curl -s -o /dev/null -w '%{http_code}' -m 15 -c "$GW_COOKIES" -H 'content-type: application/json' \
+        -H "origin: $base" --data-binary @- "$@" "$base/api/session/login"
+}
+export -f gw_console_login

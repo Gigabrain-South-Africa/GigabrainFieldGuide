@@ -24,7 +24,8 @@ if [[ ${GF_MODE:-run} == run ]]; then
   fi
   if [[ -z ${GF_ADMIN_PASSWORD-} ]]; then
     ask_admin_password
-  elif [[ ${GF_EXPLICIT:-0} == 1 && $GF_NONINTERACTIVE != 1 ]] && confirm "Change the admin password?" n; then
+  elif [[ ${GF_EXPLICIT:-0} == 1 && $GF_NONINTERACTIVE != 1 ]] && info "An admin password is already saved (user '$GF_ADMIN_USER')." \
+       && confirm "Change the admin password?" n; then
     unset GF_ADMIN_PASSWORD; ask_admin_password
   fi
 
@@ -101,9 +102,14 @@ if [[ ${GF_MODE:-run} == run ]]; then
   record_version gateway-version "$(curl -fsS -m 5 "$GW_URL/api/version" 2>/dev/null | tr -d '"\n' || echo unknown)"
 
   head1 "Admin console"
-  info "The console is only reachable from this server. From your laptop (over the admin VPN):"
-  info "  ssh -L $GF_GATEWAY_PORT:127.0.0.1:$GF_GATEWAY_PORT <you>@<this server>"
-  info "then open http://localhost:$GF_GATEWAY_PORT and log in as '$GF_ADMIN_USER'."
+  if [[ -n ${GF_GATEWAY_PUBLIC_ORIGIN-} ]]; then
+    info "Open $GF_GATEWAY_PUBLIC_ORIGIN in a browser and sign in as '$GF_ADMIN_USER' with the admin password."
+  else
+    info "The console opens in a browser at the address the next step (https) sets up."
+    info "Sign in there as '$GF_ADMIN_USER' with the admin password."
+  fi
+  info "Forgot the password? On this server: sudo grep ^GF_ADMIN_PASSWORD= $GF_CONF"
+  info "Change it: sudo ./gigafrost setup gateway (answer y to 'Change the admin password?')."
 fi
 
 head1 "Checking: gateway"
@@ -137,6 +143,8 @@ check "Key list refuses calls without login (401)"   bash -c "[ \$(curl -s -o /d
 check "Metrics refuse calls without login (401)"     bash -c "[ \$(curl -s -o /dev/null -w '%{http_code}' -m 5 $GW_URL/metrics) = 401 ]"
 check "Wrong admin password is refused"              bash -c "[ \$(curl -s -o /dev/null -w '%{http_code}' -m 5 -H 'content-type: application/json' -d '{\"username\":\"$GF_ADMIN_USER\",\"password\":\"wrong-Passw0rd-123!\"}' $GW_URL/api/session/login) = 401 ]"
 check "Admin password works"                         bash -c "curl -fsS -m 5 -o /dev/null -u \"\$GF_ADMIN_USER:\$GF_ADMIN_PASSWORD\" $GW_URL/api/config"
+check "Console sign-in page loads"                   bash -c "curl -fsS -m 10 $GW_URL/ | grep -q '<title>Giga Frost'"
+check "Console sign-in with the admin password works" bash -c "GW_COOKIES=\$(mktemp); trap 'rm -f \$GW_COOKIES' EXIT; [ \$(gw_console_login $GW_URL) = 200 ] && grep -q 'token' \$GW_COOKIES && [ \$(curl -s -o /dev/null -w '%{http_code}' -m 10 -b \$GW_COOKIES $GW_URL/api/config) = 200 ]"
 check "Admin password meets the strength rule"       bash -c "[ -z \"\$(password_problems \"\$GF_ADMIN_PASSWORD\")\" ]"
 check "Web pages from other sites are refused (CORS)" bash -c "! curl -s -m 5 -i -X OPTIONS -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: POST' $GW_URL/v1/chat/completions | grep -qi '^access-control-allow-origin: https://evil.example'"
 # API side

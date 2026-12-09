@@ -1,0 +1,87 @@
+# Tested Caddyfile for the giga-frost-proxy image (rendered by stages/08-https.sh; $HOST and $GW_PORT are filled in there).
+# Proven locally 2026-12-09: console sign-in in a real browser, /v1 401 without key, login 429 after 5/min,
+# spoofed CF-Connecting-IP ignored, gateway down -> friendly page (/v1 gets JSON 503).
+{
+	auto_https off
+	admin off
+	order rate_limit before reverse_proxy
+	servers {
+		protocols h1 h2
+		# Real client address: trust CF-Connecting-IP only when the request really comes from Cloudflare
+		trusted_proxies cloudflare {
+			interval 12h
+			timeout 15s
+		}
+		client_ip_headers CF-Connecting-IP
+	}
+}
+https://$HOST:443 {
+	tls /tls/api.crt /tls/api.key
+	header Strict-Transport-Security "max-age=31536000"
+	header -Server
+	request_body {
+		max_size 64MB
+	}
+	handle /.well-known/gigafrost-check {
+		respond "gigafrost-ok" 200
+	}
+	@nokey {
+		path /v1/*
+		not header Authorization *
+		not header X-Api-Key *
+		not header X-Bf-Vk *
+		not header X-Goog-Api-Key *
+		not header Api-Key *
+	}
+	handle @nokey {
+		header Content-Type application/json
+		respond "{\"error\":{\"message\":\"Missing API key. Send: Authorization: Bearer <your key>\",\"type\":\"auth_error\"}}" 401
+	}
+	handle /v1/* {
+		reverse_proxy 127.0.0.1:$GW_PORT {
+			flush_interval -1
+			transport http {
+				read_timeout 900s
+				write_timeout 900s
+			}
+		}
+	}
+	handle /vpn-invite/* {
+		reverse_proxy 127.0.0.1:$INVITE_PORT
+	}
+	# Everything else is the Giga Frost console (sign-in page, assets, its /api).
+	handle {
+		rate_limit {
+			zone console_login {
+				match {
+					method POST
+					path /api/session/login
+				}
+				key {client_ip}
+				events 5
+				window 1m
+			}
+		}
+		reverse_proxy 127.0.0.1:$GW_PORT
+	}
+	handle_errors 429 {
+		header Content-Type application/json
+		header Retry-After 60
+		respond "{\"error\":{\"message\":\"Too many sign-in attempts from your address. Wait one minute and try again.\",\"type\":\"rate_limited\"}}" 429
+	}
+	handle_errors 502 503 504 {
+		@api path /v1/*
+		handle @api {
+			header Content-Type application/json
+			header Retry-After 30
+			respond "{\"error\":{\"message\":\"The Giga Frost gateway is starting or stopped. Try again shortly.\",\"type\":\"service_unavailable\"}}" 503
+		}
+		handle {
+			root * /srv/gigafrost
+			rewrite * /unavailable.html
+			file_server {
+				status 503
+			}
+		}
+	}
+}
