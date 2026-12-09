@@ -29,6 +29,15 @@ if [[ ${GF_MODE:-run} == run ]]; then
   fi
 
   # 2. Secrets generated once and kept (the encryption key must never change).
+  if [[ -z ${GF_GATEWAY_ENCRYPTION_KEY-} && -f $GF_GATEWAY_DATA/config.db ]]; then
+    # The key that encrypts the gateway's database is gone (answers file lost or reset), so that database
+    # can never be read again and the gateway would crash-loop on "failed to decrypt". Keys, limits and
+    # providers are rebuilt from config.json; only the old usage logs are lost. Keep them aside, start fresh.
+    old_data="$GF_GATEWAY_DATA.unreadable-$(date -u +%Y%m%dT%H%M%SZ)"
+    warn "The gateway's saved encryption key is missing, so its old database cannot be read. Moving it to $old_data and starting a fresh one (API keys and settings are recreated; old usage logs stay in that folder)."
+    docker compose -f "$GF_GATEWAY_DIR/compose.yaml" down >/dev/null 2>&1 || true
+    run mv "$GF_GATEWAY_DATA" "$old_data"
+  fi
   ensure_secret GF_GATEWAY_ENCRYPTION_KEY
   ensure_secret GF_GATEWAY_SETUP_TOKEN
   ensure_secret GF_SELFTEST_KEY sk-bf-
