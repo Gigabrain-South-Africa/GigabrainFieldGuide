@@ -417,6 +417,7 @@ curl https://api.yourcompany.com/v1/chat/completions \
 | `No answer received (the input closed)` | The window or connection closed during a question. Log in again and run the same command |
 | `sglang cannot serve Qwen4-35B-A3B` | Choose `vllm` for Qwen4, or `sglang` with `27b` |
 | `That password is not strong enough` / `The two passwords are different` | At least 16 characters with a capital, a number and a symbol, not containing `admin`; type it the same way twice |
+| `SSH not open to the whole internet` (FAIL) | Someone added a firewall rule that lets SSH in from anywhere (for example `sudo ufw allow 22` or `ufw limit 22/tcp`). See it with `sudo ufw status`, remove it with `sudo ufw delete limit 22/tcp` (or `delete allow 22/tcp`), then `sudo ./gigafrost verify vpn`. Make sure you can still get in over the VPN or the private network first |
 | `UNPROTECTED PRIVATE KEY FILE` (on your laptop) | See section 2 (`icacls` on Windows, `chmod 600` on Mac) |
 | Anything else | Send the newest file in `/var/log/gigafrost/` to your Gigabrain contact |
 

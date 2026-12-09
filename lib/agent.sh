@@ -134,6 +134,8 @@ agent_finish() {
     agent_next "DONE" "Setup is finished. Send the person the message below and the PASS/FAIL list above. You are done; do not change anything else." \
       "Your server is ready. Admin console: $url (user ${GF_ADMIN_USER:-admin}, the password you saved). API: $url/v1 (OpenAI format, model qwen3.8-27b or qwen4-35b-a3b). Create API keys in the console under Virtual Keys.$vpn"
   else
-    agent_next "ASK-HUMAN" "Setup ran but a check FAILED (list above). Send the person the FAIL lines. Do not fix things by hand." "Setup finished but these checks failed: see the FAIL lines."
+    local fails; fails=$(printf '%s\n' "$out" | sed 's/\x1b\[[0-9;]*m//g' | grep -E '^\s*FAIL' | sed 's/^\s*FAIL\s*//' | paste -sd ';' | sed 's/;/; /g')
+    agent_next "ASK-HUMAN" "Send the person the text below word for word and wait. Do NOT guess the cause and do not fix anything yourself: each failed check has its own row, with the fix, in the field guide's 'If something goes wrong' table." \
+      "Setup finished, but these checks failed: $fails. Look each one up in the field guide's 'If something goes wrong' table (https://github.com/Gigabrain-South-Africa/GigabrainFieldGuide/blob/main/docs/field-guide.md). After fixing, tell me and I will check again."
   fi
 }
