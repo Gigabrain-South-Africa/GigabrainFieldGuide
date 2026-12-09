@@ -23,13 +23,13 @@ cert_covers() { if is_ip "$2"; then openssl x509 -in "$1" -noout -checkip "$2" |
 # The proxy image (Caddy + sign-in rate limit): published image, else an image file next to the tool or in /tmp.
 get_proxy_image() {
   docker image inspect "$PROXY_IMAGE" >/dev/null 2>&1 && return 0
-  run docker pull -q "$PROXY_IMAGE" && return 0
-  local img; img=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E 'giga-frost-proxy:[0-9]' | sort -V | tail -1)
+  run docker pull -q "$PROXY_IMAGE" 2>&1 | sed 's/^/  /' && docker image inspect "$PROXY_IMAGE" >/dev/null 2>&1 && return 0
+  local img; img=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E 'giga-frost-proxy:[0-9]' | sort -V | tail -1 || true)
   if [[ -n $img ]]; then warn "Could not download the newest proxy image; using $img already on this server."; PROXY_IMAGE=$img; return 0; fi
   local f; f=$(ls -1 "$GF_ROOT"/images/gf-proxy*.tar /tmp/gf-proxy*.tar 2>/dev/null | sort -V | tail -1 || true)
   [[ -n $f ]] || die "The Giga Frost proxy image could not be downloaded ($PROXY_IMAGE). Allow outbound HTTPS to ghcr.io and pkg-containers.githubusercontent.com, or copy gf-proxy-<version>.tar from your Gigabrain contact to /tmp, then run: sudo ./gigafrost setup https"
   run docker load -i "$f"
-  img=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E 'giga-frost-proxy:' | sort -V | tail -1)
+  img=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E 'giga-frost-proxy:' | sort -V | tail -1 || true)
   [[ -n $img ]] || die "The file $f does not contain the Giga Frost proxy image."
   PROXY_IMAGE=$img
 }
