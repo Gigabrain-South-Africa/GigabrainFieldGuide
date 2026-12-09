@@ -135,7 +135,7 @@ check() {
 gate() {  # records the step as done, or exits non-zero
   head1 "Result for step '$STEP': $((GF_CHECKS-GF_FAILS)) of $GF_CHECKS checks passed"
   if [[ $GF_FAILS -eq 0 ]]; then
-    rm -f "$GF_STATE_DIR/$STEP.skipped"; date -u +%FT%TZ > "$GF_STATE_DIR/$STEP.passed"
+    rm -f "$GF_STATE_DIR/$STEP.skipped" "$GF_STATE_DIR/$STEP.restarted"; date -u +%FT%TZ > "$GF_STATE_DIR/$STEP.passed"
     printf '  %sStep %s is done.%s' "$C_OK" "'$STEP'" "$C_OFF"
     [[ ${GF_MODE:-run} == run ]] && printf ' Next: sudo ./gigafrost continue'; printf '\n'
   else
@@ -177,6 +177,7 @@ reboot_if_needed() {
   if [[ $GF_AUTO_REBOOT == 1 ]] || confirm "Restart the server now?" y; then
     [[ ${GF_AGENT-} == 1 ]] && echo "AGENT-REBOOTING: the server restarts now. Wait 2 minutes, reconnect, run: sudo ./gigafrost agent run"
     info ""; info ">>> Restarting now. Log in again in about 1 minute and run: sudo gigafrost"
+    mkdir -p "$GF_STATE_DIR"; touch "$GF_STATE_DIR/${STEP:-$s}.restarted"   # progress shows "run again to finish"
     run systemctl reboot; sleep 600; exit 0     # wait for the shutdown: never run on into the next step
   else die "Not restarted. When you are ready run: sudo reboot . Then log in again and run: sudo gigafrost"; fi
 }
