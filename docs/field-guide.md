@@ -135,7 +135,7 @@ The step list in the tool always matches this table: `sudo ./gigafrost steps`.
 | Host name for this server | Press Enter to keep it, or a short name like `ai-server-1` |
 | Where should model weights live | Press Enter (`/opt/models`) |
 
-**What you see.** Package updates scroll by. If a new Linux kernel was installed, the tool shows **The server must restart now** and asks `Restart the server now?`: press Enter. Wait about 1 minute, log in again and run `cd ~/GigabrainFieldGuide && sudo ./gigafrost`.
+**What you see.** Package updates scroll by. If a new Linux kernel was installed, the tool shows **The server must restart now** and asks `Restart the server now?`: press Enter. Wait about 1 minute, log in again and run `sudo gigafrost` (from step 0 on it works from any folder, and the login screen shows how far the setup is).
 
 **Done when** all checks pass (GPUs found, disk, memory, internet, updates applied).
 
@@ -419,6 +419,7 @@ curl https://api.yourcompany.com/v1/chat/completions \
 | `That password is not strong enough` / `The two passwords are different` | At least 16 characters with a capital, a number and a symbol, not containing `admin`; type it the same way twice |
 | `SSH not open to the whole internet` (FAIL) | Someone added a firewall rule that lets SSH in from anywhere (for example `sudo ufw allow 22` or `ufw limit 22/tcp`). See it with `sudo ufw status`, remove it with `sudo ufw delete limit 22/tcp` (or `delete allow 22/tcp`), then `sudo ./gigafrost verify vpn`. Make sure you can still get in over the VPN or the private network first |
 | SSH is very slow or freezes, although the login itself works | Your router or internet link drops SSH's priority tags. On your laptop add `-o IPQoS=none` to the ssh command (e.g. `ssh -o IPQoS=none -i mykey.pem ubuntu@<floating IP>`), or for good: add the line `IPQoS none` to `~/.ssh/config` (Mac/Linux) or `%USERPROFILE%\.ssh\config` (Windows). Step 0 also stops the server sending them. If it is still slow, the network card's packet size may be too big: `sudo ./gigafrost setup preflight` fixes that too |
+| `sudo: ./gigafrost: command not found` | You are not in the tool folder. Run `cd ~/GigabrainFieldGuide` first, or (after step 0) just `sudo gigafrost` from any folder |
 | `UNPROTECTED PRIVATE KEY FILE` (on your laptop) | See section 2 (`icacls` on Windows, `chmod 600` on Mac) |
 | Anything else | Send the newest file in `/var/log/gigafrost/` to your Gigabrain contact |
 

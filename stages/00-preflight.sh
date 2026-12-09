@@ -29,6 +29,24 @@ if [[ ${GF_MODE:-run} == run ]]; then
   printf '# gigafrost: no priority tags on SSH traffic (some routers drop them)\nIPQoS cs0 cs0\n' > /etc/ssh/sshd_config.d/10-gigafrost-qos.conf
   sshd -t && run systemctl reload ssh
 
+  # "sudo gigafrost" from any folder, and a reminder at every login of where the setup is.
+  ln -sfn "$GF_ROOT/gigafrost" /usr/local/bin/gigafrost
+  total=$(ls "$GF_ROOT"/stages/[0-9][0-9]-*.sh | wc -l)
+  cat > /etc/update-motd.d/90-gigafrost <<MOTD
+#!/bin/sh
+d=$GF_STATE_DIR
+n=\$(ls \$d/*.passed \$d/*.skipped 2>/dev/null | wc -l)
+echo
+if [ "\$n" -ge $total ]; then
+  echo " Giga Frost: all $total setup steps are done. Check any time:  sudo gigafrost verify all"
+else
+  echo " Giga Frost setup: \$n of $total steps done. To carry on, run:  sudo gigafrost"
+fi
+echo
+MOTD
+  chmod 755 /etc/update-motd.d/90-gigafrost
+  info "From now on you can run the tool from any folder:  sudo gigafrost"
+
   head1 "Network packet size"
   printf '# gigafrost: find a working packet size when a path drops big packets\nnet.ipv4.tcp_mtu_probing = 1\n' > /etc/sysctl.d/60-gigafrost-net.conf
   run sysctl -q -p /etc/sysctl.d/60-gigafrost-net.conf
@@ -77,6 +95,7 @@ check "RAM >= 32 GiB"                                 bash -c "[ \$(free -g | aw
 check "Free disk >= 150 GB at ${GF_MODELS_DIR:-/opt/models}" bash -c "[ \$(df -BG --output=avail '${GF_MODELS_DIR:-/opt/models}' | tail -1 | tr -dc 0-9) -ge 150 ]"
 check "Internet-facing network cards use packet size 1500 or less" bash -c 'for d in $(ip -o route show default | awk "{print \$5}" | sort -u); do [ $(cat /sys/class/net/$d/mtu) -le 1500 ] || exit 1; done'
 check "SSH sends no priority tags (avoids frozen sessions)" bash -c "sshd -T | grep -qi '^ipqos cs0 cs0'"
+check "The command 'sudo gigafrost' works from any folder" test -x /usr/local/bin/gigafrost
 check "No reboot pending"                             test ! -f /var/run/reboot-required
 check "Compiler present (gcc)"                        command -v gcc
 check "Kernel headers for the running kernel"         test -d "/lib/modules/$(uname -r)/build"

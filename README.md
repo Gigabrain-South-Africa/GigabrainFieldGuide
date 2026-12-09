@@ -72,7 +72,7 @@ cd ~/GigabrainFieldGuide
 sudo ./gigafrost
 ```
 
-The tool shows what is done, explains the next step and asks **"Start this step now?"**: press Enter. After each step it shows PASS/FAIL checks. Run `sudo ./gigafrost` again for the next step, and again after any restart. It always picks up where you left off.
+The tool shows what is done, explains the next step and asks **"Start this step now?"**: press Enter. After each step it shows PASS/FAIL checks. Run `sudo ./gigafrost` again for the next step, and again after any restart. From step 0 on, `sudo gigafrost` works from any folder, and the login screen shows how far the setup is. It always picks up where you left off.
 
 ### 3. Answer the questions, step by step
 
