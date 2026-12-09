@@ -70,7 +70,8 @@ if [[ ${GF_MODE:-run} == run ]]; then
   info "internet at your own web address over HTTPS. You provide: the address (URL), the DNS record and a"
   info "certificate with its private key. Nothing here buys or creates certificates for you."
   # Asked once and remembered; "sudo ./gigafrost setup https" asks again so it can be turned on later.
-  ask GF_HTTPS "Set up a public HTTPS address now? Type yes or no" "no" '^(yes|no)$' "Type yes or no."
+  ask GF_HTTPS "Set up a public HTTPS address now? Type yes or no" "no" '^([Yy]([Ee][Ss])?|[Nn][Oo]?)$' "Type yes or no."
+  case ${GF_HTTPS,,} in y|yes) save_conf GF_HTTPS yes ;; *) save_conf GF_HTTPS no ;; esac
   [[ $GF_HTTPS == yes ]] || skip_step "The API stays reachable over the VPN only."
 
   ask GF_API_URL "Your API web address, e.g. https://api.example.com" "" '^(https://)?[A-Za-z0-9.-]+\.[A-Za-z]{2,}/?$' "Type a web address like https://api.example.com (no path after the name)."

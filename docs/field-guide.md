@@ -76,7 +76,9 @@ sudo ./gigafrost
 - **Questions.** A suggested answer is shown as `[press Enter for: ...]`. If there is none, type the answer. If you type something not allowed, the tool says what is allowed and asks again (up to 3 times).
 - **Results.** Every step ends with PASS/FAIL checks and **"Step ... is done"** or **"Step ... is NOT done"**. Each FAIL line says what is wrong. Fix it and run `sudo ./gigafrost` again.
 - **Safe to repeat.** Finished work is not redone. A lost connection mid-step is fine: log in again and run it again.
-- **Changing an answer.** Answers are remembered. To change one, run the step by name, e.g. `sudo ./gigafrost setup https`; it asks again with your old answer as the suggestion.
+- **Changing an answer.** Answers are remembered. To change one, run the step by name, e.g. `sudo ./gigafrost setup https`; it asks again with your old answer as the suggestion. Answers that belong to another step (for example the floating IP, set in the `vpn` step) are shown as `-> value (saved answer)` and not asked again.
+- **Guided mode vs. `setup`.** Guided mode (`sudo ./gigafrost`) first asks "Start this step now?"; `setup <step>` starts straight away with the step's own questions.
+- **Yes/no questions** accept `y`, `yes`, `n`, `no` in any capitals.
 - **Reboots.** Some steps need a restart. The tool asks first. Afterwards wait a minute, log in, `cd GigabrainFieldGuide`, run `sudo ./gigafrost`.
 - **Logs.** Every run writes a log in `/var/log/gigafrost/`.
 
@@ -284,6 +286,7 @@ Then open http://localhost:8080 in your browser and log in. Create an API key fo
    - **Public certificate** (from a certificate provider): works with grey or orange.
 3. **Copy only those two files** to the server, from your laptop over the VPN:
    `scp -i mykey.pem fullchain.pem privkey.pem ubuntu@10.66.0.1:/tmp/`
+   (If your VPN is not on, use the address you log in with instead of `10.66.0.1`.)
 
 **Questions**
 
@@ -302,7 +305,7 @@ Then open http://localhost:8080 in your browser and log in. Create an API key fo
 
 Any problem stops the step with nothing changed and a message saying what to fix.
 
-**Done when** the address answers over HTTPS with a trusted certificate. The checks also confirm that unknown paths give 404, port 80 is closed, old TLS 1.1 is refused, calls without a key get 401 and, if orange, 443 accepts only Cloudflare. Then delete the `/tmp` copies with the `sudo rm` command the tool prints.
+**Done when** the address answers over HTTPS with a trusted certificate. The checks also confirm that unknown paths give 404, port 80 is closed, old TLS 1.1 is refused, calls without a key get 401 and, if orange, 443 accepts only Cloudflare. Then delete the copies: `sudo rm /tmp/fullchain.pem /tmp/privkey.pem`.
 
 **Limit to know.** Through Cloudflare (orange), a single non-streaming answer that takes longer than 100 seconds is cut off (error 524). Apps should use streaming for long answers.
 
@@ -339,7 +342,7 @@ curl https://api.yourcompany.com/v1/chat/completions \
   -d '{"model":"qwen3.8-27b","messages":[{"role":"user","content":"Hello"}],"max_tokens":2000}'
 ```
 
-- **Model names:** `qwen3.8-27b` or `qwen4-35b-a3b`, whichever the engine step started.
+- **Model names:** `qwen3.8-27b` or `qwen4-35b-a3b`, whichever the engine step started. `/v1/models` lists it with the engine in front (`vllm/qwen3.8-27b`); both forms work in requests.
 - **Thinking models:** both models reason before answering. Give `max_tokens` of at least 2000, or the reply can come back empty.
 - **Key headers accepted:** `Authorization: Bearer`, `x-api-key`, `x-bf-vk`, `x-goog-api-key`, `api-key`.
 
@@ -360,6 +363,13 @@ curl https://api.yourcompany.com/v1/chat/completions \
 | API answers 401 | Missing or wrong API key |
 | API answers 429 | That key's rate limit; wait or raise it in the console |
 | API answers 524 (public address) | Answer took over 100 s through Cloudflare; use streaming |
+| `Stopped after 3 tries` | Nothing was changed. Run the same command again and type an answer the message allows |
+| `... Cloudflare Origin certificate ... GREY (DNS only)` | In Cloudflare DNS click the record's grey cloud so it turns orange (Proxied), or use a public certificate. Then `sudo ./gigafrost setup https` |
+| `Cannot read /tmp/....pem` | Copy the certificate files to the server first (step 8, "Before you start"), then `setup https` |
+| `certificate and the private key do not belong together` / `not for <your address>` / `has expired` | You copied the wrong files. Get the matching certificate + key for your address, copy them, `setup https` |
+| `Share links need the optional https step` | Use `sudo ./gigafrost vpn show <name>` (QR code / file) instead, or do step 8 first |
+| VPN: `No connection yet` | WireGuard app shows Active? UDP 51820 allowed in the cloud security group? Endpoint in the file = floating IP:51820? |
+| VPN: `Skipped. Nobody has tested the VPN yet` | Connect later, then `sudo ./gigafrost verify vpn` |
 | Anything else | Send the newest file in `/var/log/gigafrost/` to your Gigabrain contact |
 
 ---
