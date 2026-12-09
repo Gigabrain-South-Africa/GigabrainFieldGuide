@@ -49,7 +49,11 @@ From your laptop's terminal (Windows: PowerShell; Mac: Terminal), in the folder 
 ssh -i mykey.pem ubuntu@<floating IP>
 ```
 
-The first time, answer `yes`. Key refused? Windows: `icacls mykey.pem /inheritance:r /grant:r "$($env:USERNAME):R"`; Mac: `chmod 600 mykey.pem`.
+The first time, answer `yes`.
+
+**Error `UNPROTECTED PRIVATE KEY FILE` / `bad permissions` / `Permission denied (publickey)`?** Your laptop is refusing a key file that others could read. Fix it once, then run the `ssh` line again:
+- Mac or Linux: `chmod 600 mykey.pem`
+- Windows (PowerShell, in the key's folder): `icacls mykey.pem /inheritance:r /grant:r "$($env:USERNAME):R"`
 
 ### 2. Get the tool and start it
 
