@@ -77,8 +77,10 @@ ask() {
     save_conf "$k" "$def"; info "$q -> $def (default)"; return 0
   fi
   while true; do
-    read -r -p "  ? $q [${def}]: " ans </dev/tty || true
+    read -r -p "  ? $q [${def}]: " ans </dev/tty || die "No answer received (the input closed). Nothing was changed by this question. Run the command again in a normal terminal."
+    ans=$(xargs <<<"$ans" 2>/dev/null || echo "$ans")   # trim spaces around the answer
     ans=${ans:-$def}
+    [[ -z $ans ]] && { warn "This question needs an answer."; continue; }
     if [[ -z $re || $ans =~ $re ]]; then save_conf "$k" "$ans"; return 0; fi
     warn "'$ans' is not valid here, try again."
   done
@@ -88,8 +90,11 @@ ask() {
 confirm() {
   local q=$1 def=${2:-y} ans
   if [[ $GF_NONINTERACTIVE == 1 ]]; then [[ $def == y ]]; return; fi
-  read -r -p "  ? $q [$( [[ $def == y ]] && echo Y/n || echo y/N )]: " ans </dev/tty || true
-  ans=${ans:-$def}; [[ $ans =~ ^[Yy] ]]
+  while true; do
+    read -r -p "  ? $q [$( [[ $def == y ]] && echo Y/n || echo y/N )]: " ans </dev/tty || die "No answer received (the input closed). Nothing more was changed. Run the command again in a normal terminal."
+    ans=${ans:-$def}
+    case ${ans,,} in y|yes) return 0 ;; n|no) return 1 ;; *) warn "Please type y or n." ;; esac
+  done
 }
 
 # ---- checks and gates ----------------------------------------------------------
