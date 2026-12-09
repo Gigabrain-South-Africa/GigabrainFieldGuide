@@ -8,6 +8,9 @@
 #   sudo ./gigafrost setup <step>     do (or redo) one step, e.g.  setup driver
 #   sudo ./gigafrost verify <step>    check one step without changing anything, e.g.  verify engine
 #   sudo ./gigafrost verify all       check every step that is done
+#   sudo ./gigafrost vpn add <name>   give a person admin VPN access (QR code + file)
+#   sudo ./gigafrost vpn share <name> one-time download link for that person (24 h)
+#   sudo ./gigafrost vpn list|show <name>|remove <name>
 #   sudo ./gigafrost steps            list every step with what it does and how long it takes
 #   sudo ./gigafrost help             this text
 #
@@ -27,17 +30,19 @@ resolve() {  # name or number -> file
   done
   die "There is no step called '$1'. See the list with: sudo ./gigafrost steps"
 }
-next_file() { local f; for f in $(step_files); do stage_passed "$(step_id "$f")" || { echo "$f"; return 0; }; done; return 1; }
+next_file() { local f; for f in $(step_files); do stage_done "$(step_name "$f")" || { echo "$f"; return 0; }; done; return 1; }
 
 show_progress() {
   local f id n=0 done=0
   head1 "Progress on $(hostname)"
   for f in $(step_files); do
-    id=$(step_id "$f"); n=$((n+1))
+    id=$(step_name "$f"); n=$((n+1))
     if stage_passed "$id"; then done=$((done+1))
-      printf '  %s[done]%s  %-10s %s\n' "$C_OK" "$C_OFF" "$(step_name "$f")" "$(meta "$f" TITLE)"
+      printf '  %s[done]%s     %-10s %s\n' "$C_OK" "$C_OFF" "$id" "$(meta "$f" TITLE)"
+    elif stage_skipped "$id"; then done=$((done+1))
+      printf '  %s[skipped]%s  %-10s %s (optional)\n' "$C_WARN" "$C_OFF" "$id" "$(meta "$f" TITLE)"
     else
-      printf '  [    ]  %-10s %s\n' "$(step_name "$f")" "$(meta "$f" TITLE)"
+      printf '  [    ]     %-10s %s%s\n' "$id" "$(meta "$f" TITLE)" "$([[ $(meta "$f" OPTIONAL) == yes ]] && echo ' (optional)')"
     fi
   done
   info ""; info "$done of $n steps done."
@@ -71,13 +76,22 @@ case $cmd in
       while f=$(next_file); do do_step "$f" run; done; info "Every step is done."
     elif f=$(next_file); then do_step "$f" run
     else info "Every step is done."; fi ;;
-  setup|run)   [[ -n ${1-} ]] || die "Which step? e.g. sudo ./gigafrost setup driver"; f=$(resolve "$1") || exit 1; do_step "$f" run ;;
+  setup|run)   [[ -n ${1-} ]] || die "Which step? e.g. sudo ./gigafrost setup driver"; f=$(resolve "$1") || exit 1; GF_EXPLICIT=1 do_step "$f" run ;;
   verify|check)
     [[ -n ${1-} ]] || die "Which step? e.g. sudo ./gigafrost verify driver   (or: verify all)"
     if [[ $1 == all ]]; then
-      rc=0; for f in $(step_files); do stage_passed "$(step_id "$f")" && { do_step "$f" check || rc=1; }; done; exit $rc
+      rc=0; for f in $(step_files); do stage_passed "$(step_name "$f")" && { do_step "$f" check || rc=1; }; done; exit $rc
     else f=$(resolve "$1") || exit 1; do_step "$f" check; fi ;;
   steps) show_steps ;;
-  help|-h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
-  *) warn "Unknown command '$cmd'."; sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  vpn)
+    source "$GF_ROOT/lib/vpn.sh"
+    [[ -f /etc/wireguard/wg-gf.conf ]] || die "The WireGuard VPN is not set up on this server. Run: sudo ./gigafrost setup vpn"
+    sub=${1:-list}; shift || true
+    case $sub in
+      add|show|share|remove) [[ -n ${1-} ]] || die "Whose access? e.g. sudo ./gigafrost vpn $sub lean-laptop"; "vpn_$sub" "$1" ;;
+      list) vpn_list ;;
+      *) die "Unknown vpn command '$sub'. Use: add, share, show, list, remove" ;;
+    esac ;;
+  help|-h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) warn "Unknown command '$cmd'."; sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

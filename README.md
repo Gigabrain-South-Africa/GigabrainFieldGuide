@@ -49,11 +49,15 @@ sudo ./gigafrost
 | # | Step | What it does | Time | Questions |
 |---|------|--------------|------|-----------|
 | 0 | `preflight` | Check the server and update the OS | ~10 min, may reboot once | Host name for this server; Where should model weights live (needs ~100 GB per two models) |
-| 1 | `driver` | Install the NVIDIA driver | ~5 min + 1 reboot | none |
-| 2 | `docker` | Install Docker with GPU support | ~3 min | none |
+| 1 | `vpn` | Set up the admin VPN (always required) | ~5 min | Type 1 or 2; Public (floating) IP address of this server, e.g. 203.0.113.10; A short name for YOUR VPN access, e.g. thandi-laptop; Your VPN address range (CIDR); Also allow SSH from this private network |
+| 2 | `driver` | Install the NVIDIA driver | ~5 min + 1 reboot | none |
+| 3 | `docker` | Install Docker with GPU support | ~3 min | none |
+| 8 | `https` | Public HTTPS address for the API | ~10 min, plus getting your certificate | Set up a public HTTPS address now? Type yes or no; Your API web address, e.g. https://api.example.com; Public (floating) IP address of this server; Path to the certificate file on this server (PEM, full chain); Path to the private key file on this server (PEM) |
 <!-- end generated -->
 
 More steps (GPU link test, models, engine, gateway, full self-test, benchmark) are being added and tested.
+
+The `vpn` step is always required: admins reach the server only over a VPN. The `https` step is optional: it publishes the API at your own web address with your own certificate.
 
 ## Where things are kept
 

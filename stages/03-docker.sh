@@ -5,11 +5,11 @@
 # WHY: Installs Docker and the NVIDIA Container Toolkit so the inference engines can run in containers and use the GPUs, with log rotation so logs cannot fill the disk.
 # Proven on: GigaForge_DevQuadGPU1, ledger steps S2.1-S2.5.
 source "$(dirname "$(readlink -f "$0")")/../lib/common.sh"
-load_conf; start_log 02
-require_stage 01
+load_conf; start_log
+require_stage driver
 
 if [[ ${GF_MODE:-run} == run ]]; then
-  head1 "Stage 02 · Docker and NVIDIA Container Toolkit"
+  head1 "Step docker · Docker with GPU support"
   . /etc/os-release
   install -m 0755 -d /etc/apt/keyrings
   run_sh "curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --batch --yes --dearmor -o /etc/apt/keyrings/docker.gpg"
@@ -45,7 +45,7 @@ PY"
   run docker pull -q ubuntu:latest
 fi
 
-head1 "Gate 02 · Docker and GPUs in containers"
+head1 "Checking: docker"
 N=$(nvidia-smi -L | wc -l)
 check "Docker daemon active"                         systemctl is-active docker
 check "docker compose available"                     docker compose version
@@ -53,4 +53,4 @@ check "NVIDIA runtime registered with Docker"        bash -c "docker info 2>/dev
 check "Log rotation configured"                      bash -c "jq -e '.\"log-opts\".\"max-size\"' /etc/docker/daemon.json"
 check "Container sees all $N GPUs"                   bash -c "[ \$(docker run --rm --gpus all ubuntu:latest nvidia-smi -L | wc -l) -eq $N ]"
 check "Container limited to GPU 0 sees exactly one"  bash -c "[ \$(docker run --rm --gpus '\"device=0\"' ubuntu:latest nvidia-smi -L | wc -l) -eq 1 ]"
-gate 02
+gate

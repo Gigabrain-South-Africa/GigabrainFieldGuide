@@ -22,9 +22,9 @@ GF_MIN_GPUS=${GF_MIN_GPUS:-2}               # two GPUs: every model in this guid
 GF_MIN_GPU_MIB=${GF_MIN_GPU_MIB:-45000}     # 48 GB class cards (an L40S reports 46068 MiB)
 GF_REQUIREMENT="This guide needs at least two NVIDIA L40S GPUs (48 GB each) in one server. Both models run split across a pair of cards (tensor parallel 2)."
 
-# Friendly name of a step from its number, read from the step's header.
-step_name_of() { sed -n 's/^# STEP: //p' "$GF_ROOT"/stages/"$1"-*.sh 2>/dev/null | head -1; }
-GF_SELF_NAME=$(sed -n 's/^# STEP: //p' "$0" 2>/dev/null | head -1)
+# The step this script is (read from its own "# STEP:" header). Progress is stored by step NAME,
+# so steps can be renumbered without losing a server's progress.
+STEP=$(sed -n 's/^# STEP: //p' "$0" 2>/dev/null | head -1 || true)
 
 if [[ -t 1 ]]; then C_OK=$'\e[32m'; C_BAD=$'\e[31m'; C_WARN=$'\e[33m'; C_HEAD=$'\e[1;36m'; C_OFF=$'\e[0m'
 else C_OK=; C_BAD=; C_WARN=; C_HEAD=; C_OFF=; fi
@@ -38,9 +38,8 @@ require_root() { [[ $EUID -eq 0 ]] || die "Run with sudo: sudo $0 $*"; }
 
 # Start logging for a stage: everything printed also goes to the stage log.
 start_log() {
-  local stage=$1
   mkdir -p "$GF_LOG_DIR" "$GF_STATE_DIR" "$GF_ETC"
-  GF_LOG="$GF_LOG_DIR/$stage-$(date -u +%Y%m%dT%H%M%SZ).log"
+  GF_LOG="$GF_LOG_DIR/$STEP-$(date -u +%Y%m%dT%H%M%SZ).log"
   exec > >(tee -a "$GF_LOG") 2>&1
   info "log: $GF_LOG"
 }
@@ -103,21 +102,28 @@ check() {
   else GF_FAILS=$((GF_FAILS+1)); printf '  %sFAIL%s  %s\n' "$C_BAD" "$C_OFF" "$d"; [[ -n $out ]] && printf '        %s\n' "${out//$'\n'/$'\n        '}"; fi
   return 0
 }
-gate() {  # gate STAGE_ID  -> records pass, or exits non-zero
-  local s=$1
-  head1 "Result for step '$(step_name_of "$s")': $((GF_CHECKS-GF_FAILS)) of $GF_CHECKS checks passed"
+gate() {  # records the step as done, or exits non-zero
+  head1 "Result for step '$STEP': $((GF_CHECKS-GF_FAILS)) of $GF_CHECKS checks passed"
   if [[ $GF_FAILS -eq 0 ]]; then
-    date -u +%FT%TZ > "$GF_STATE_DIR/$s.passed"
-    printf '  %sStep %s is done.%s' "$C_OK" "'$(step_name_of "$s")'" "$C_OFF"
+    rm -f "$GF_STATE_DIR/$STEP.skipped"; date -u +%FT%TZ > "$GF_STATE_DIR/$STEP.passed"
+    printf '  %sStep %s is done.%s' "$C_OK" "'$STEP'" "$C_OFF"
     [[ ${GF_MODE:-run} == run ]] && printf ' Next: sudo ./gigafrost continue'; printf '\n'
   else
-    rm -f "$GF_STATE_DIR/$s.passed"
-    printf '  %sStep %s is NOT done.%s  fix the FAIL lines above (each says what is wrong), then redo this step: sudo ./gigafrost setup %s\n' "$C_BAD" "$s" "$C_OFF" "$(step_name_of "$s")"
+    rm -f "$GF_STATE_DIR/$STEP.passed"
+    printf '  %sStep %s is NOT done.%s Fix the FAIL lines above (each says what is wrong), then run: sudo ./gigafrost setup %s\n' "$C_BAD" "'$STEP'" "$C_OFF" "$STEP"
     exit 1
   fi
 }
-stage_passed() { [[ -f $GF_STATE_DIR/$1.passed ]]; }
-require_stage() { stage_passed "$1" || die "Step '$(step_name_of "$1")' is not done yet. Do it first: sudo ./gigafrost setup $(step_name_of "$1")"; }
+# Optional steps the user declines are recorded as skipped (counts as done; "setup <step>" turns them on later).
+skip_step() {
+  date -u +%FT%TZ > "$GF_STATE_DIR/$STEP.skipped"; rm -f "$GF_STATE_DIR/$STEP.passed"
+  printf '  %sStep %s skipped.%s %s Turn it on later with: sudo ./gigafrost setup %s\n' "$C_WARN" "'$STEP'" "$C_OFF" "$1" "$STEP"
+  exit 0
+}
+stage_passed()  { [[ -f $GF_STATE_DIR/$1.passed ]]; }
+stage_skipped() { [[ -f $GF_STATE_DIR/$1.skipped ]]; }
+stage_done()    { stage_passed "$1" || stage_skipped "$1"; }
+require_stage() { stage_passed "$1" || die "Step '$1' is not done yet. Do it first: sudo ./gigafrost setup $1"; }
 
 # record_version COMPONENT VALUE: what "latest" resolved to on this run.
 record_version() {
@@ -139,3 +145,34 @@ reboot_if_needed() {
 apt_quiet() { DEBIAN_FRONTEND=noninteractive apt-get -y -q -o Dpkg::Options::=--force-confold "$@"; }
 gpu_count_pci()  { lspci -nn | grep -iE '(3D|VGA) controller.*\[10de:' -c || true; }
 gpu_count_l40s() { lspci -nn | grep -c '\[10de:26b9\]' || true; }   # 10de:26b9 = NVIDIA L40S
+
+# ---- small validators used by questions ------------------------------------------
+is_ipv4()   { [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] && python3 -c "import ipaddress,sys;ipaddress.IPv4Address(sys.argv[1])" "$1" 2>/dev/null; }
+is_private_ip() { python3 -c "import ipaddress,sys;sys.exit(0 if ipaddress.ip_address(sys.argv[1]).is_private else 1)" "$1" 2>/dev/null; }
+is_cidr()   { python3 -c "import ipaddress,sys;ipaddress.ip_network(sys.argv[1],strict=False)" "$1" 2>/dev/null; }
+ip_in_cidr() { python3 -c "import ipaddress,sys;sys.exit(0 if ipaddress.ip_address(sys.argv[1]) in ipaddress.ip_network(sys.argv[2],strict=False) else 1)" "$1" "$2" 2>/dev/null; }
+# The address the current SSH session comes from (empty only on a real console).
+# sudo removes SSH_CLIENT from the environment, so walk up the process tree and read it
+# from the first ancestor that still has it.
+ssh_client_ip() {
+  local p=$$ c
+  while [[ $p -gt 1 ]]; do
+    c=$(tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | sed -n 's/^SSH_CONNECTION=//p;s/^SSH_CLIENT=//p' | head -1)
+    [[ -n $c ]] && { echo "${c%% *}"; return 0; }
+    p=$(awk '{print $4}' "/proc/$p/stat" 2>/dev/null || echo 1)
+  done
+  echo ""
+}
+# Public DNS lookup (bypasses this server's resolver cache): prints A records.
+public_dns_a() { curl -fsS -m 10 -H 'accept: application/dns-json' "https://cloudflare-dns.com/dns-query?name=$1&type=A" | jq -r '.Answer[]? | select(.type==1) | .data'; }
+# Is this IP one of Cloudflare's proxy addresses? (ranges fetched live)
+cloudflare_ranges() { curl -fsS -m 10 https://www.cloudflare.com/ips-v4; echo; }
+is_cloudflare_ip() { python3 -c "
+import ipaddress,sys
+ip=ipaddress.ip_address(sys.argv[1]); nets=[ipaddress.ip_network(l.strip()) for l in sys.stdin if l.strip()]
+sys.exit(0 if any(ip in n for n in nets) else 1)" "$1" < <(cloudflare_ranges); }
+# True if the firewall lets the current SSH session's address in on port 22 (or we're on the console).
+ssh_session_allowed() {
+  local me; me=$(ssh_client_ip); [[ -z $me ]] && return 0
+  ufw status | awk '$1=="22/tcp" && $2=="ALLOW" {print $3}' | { while read -r n; do ip_in_cidr "$me" "$n" && exit 0; done; exit 1; }
+}

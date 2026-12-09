@@ -5,10 +5,10 @@
 # WHY: Confirms the server has two 48 GB GPUs, enough RAM, disk and internet, names the server, and installs OS updates and build tools. A new kernel needs a reboot before the driver goes in.
 # Proven on: GigaForge_DevQuadGPU1, Ubuntu 26.04, steps S0.1-S0.4 and S1.1 of the build ledger.
 source "$(dirname "$(readlink -f "$0")")/../lib/common.sh"
-load_conf; start_log 00
+load_conf; start_log
 
 if [[ ${GF_MODE:-run} == run ]]; then
-  head1 "Stage 00 · Preflight"
+  head1 "Step preflight · Check the server"
   . /etc/os-release
   info "OS: $PRETTY_NAME · kernel $(uname -r) · $(nproc) vCPU · $(free -g | awk '/Mem:/{print $2}') GiB RAM"
   info "NVIDIA devices on the PCI bus: $(gpu_count_pci)"
@@ -39,11 +39,11 @@ if [[ ${GF_MODE:-run} == run ]]; then
   run apt_quiet install linux-headers-generic || true
 
   if [[ -f /var/run/reboot-required ]]; then
-    reboot_if_needed 00 "the update installed a new kernel; reboot before the driver so it builds for the running kernel"
+    reboot_if_needed x "the update installed a new kernel; reboot before the driver so it builds for the running kernel"
   fi
 fi
 
-head1 "Gate 00 · Preflight"
+head1 "Checking: preflight"
 . /etc/os-release
 check "Ubuntu 24.04 or newer ($VERSION_ID)"            bash -c "dpkg --compare-versions '$VERSION_ID' ge 24.04"
 check "At least $GF_MIN_GPUS NVIDIA GPUs on the PCI bus (found $(gpu_count_pci))" test "$(gpu_count_pci)" -ge "$GF_MIN_GPUS"
@@ -56,4 +56,4 @@ check "Kernel headers for the running kernel"         test -d "/lib/modules/$(un
 check "Internet: Docker repo"                         curl -fsS -m 10 -o /dev/null https://download.docker.com/linux/ubuntu/gpg
 check "Internet: NVIDIA container repo"               curl -fsS -m 10 -o /dev/null https://nvidia.github.io/libnvidia-container/gpgkey
 check "Internet: Hugging Face"                        curl -fsS -m 10 -o /dev/null -A gigafrost https://huggingface.co/api/models/Qwen/Qwen3.8-27B-FP8
-gate 00
+gate

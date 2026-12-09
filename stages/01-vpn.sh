@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# STEP: vpn
+# TITLE: Set up the admin VPN (always required)
+# TIME: ~5 min
+# WHY: Admins reach the server (SSH, and the API when it is not public) only through an encrypted VPN. Either the setup creates a WireGuard VPN and gives each person a QR code, file or one-time link, or you confirm the VPN you already run. A firewall then allows SSH only from the VPN and the private network you name, after checking you cannot lock yourself out.
+# Proven on: GigaForge_DevQuadGPU1, ledger steps S7.2-S7.4 (WireGuard through floating IP, client handshake from control).
+source "$(dirname "$(readlink -f "$0")")/../lib/common.sh"
+source "$GF_ROOT/lib/vpn.sh"
+load_conf; start_log
+require_stage preflight
+
+if [[ ${GF_MODE:-run} == run ]]; then
+  head1 "Step vpn · Admin VPN"
+  info "Everything after this step is done over an encrypted VPN. You have two choices:"
+  info "  1 = set up a WireGuard VPN on this server now (recommended; takes 5 minutes)"
+  info "  2 = I already have my own VPN that reaches this server"
+  ask GF_VPN_MODE "Type 1 or 2" "1" '^[12]$'
+
+  if [[ $GF_VPN_MODE == 1 ]]; then
+    info ""
+    info "People will connect to the VPN on this server's public address (the 'floating IP' in your cloud console)."
+    info "It is NOT the address this server shows for itself (that is a private address like 10.x.x.x)."
+    while true; do
+      ask GF_PUBLIC_IP "Public (floating) IP address of this server, e.g. 203.0.113.10" "" '^[0-9.]+$'
+      if ! is_ipv4 "$GF_PUBLIC_IP"; then warn "'$GF_PUBLIC_IP' is not an IP address."; sed -i '/^GF_PUBLIC_IP=/d' "$GF_CONF"; unset GF_PUBLIC_IP; continue; fi
+      if is_private_ip "$GF_PUBLIC_IP"; then
+        warn "$GF_PUBLIC_IP is a private address, so people outside your network cannot reach it."
+        if confirm "Use it anyway (only people on the same private network will connect)?" n; then break; fi
+        sed -i '/^GF_PUBLIC_IP=/d' "$GF_CONF"; unset GF_PUBLIC_IP; continue
+      fi
+      break
+    done
+    run apt_quiet install wireguard-tools qrencode ufw
+    install -d -m 700 /etc/wireguard "$WG_DIR" "$WG_DIR/clients"
+    [[ -f /etc/wireguard/$WG_IF.key ]] || (umask 077; wg genkey > "/etc/wireguard/$WG_IF.key")
+    if [[ ! -f $WG_CONF ]]; then
+      umask 077
+      printf '[Interface]\nAddress = %s.1/24\nListenPort = %s\nPostUp = wg set %%i private-key /etc/wireguard/%s.key\n' "$WG_NET" "$WG_PORT" "$WG_IF" > "$WG_CONF"
+    fi
+    run systemctl enable --now "wg-quick@$WG_IF"
+    save_conf GF_VPN_CIDR "$WG_NET.0/24"
+
+    ask GF_VPN_FIRST_PERSON "A short name for YOUR VPN access, e.g. thandi-laptop" "" '^[a-z0-9][a-z0-9_-]{0,31}$'
+    [[ -f $WG_DIR/clients/$GF_VPN_FIRST_PERSON.conf ]] || vpn_add "$GF_VPN_FIRST_PERSON"
+    record_version wireguard-tools "$(wg --version | awk '{print $2}')"
+  else
+    run apt_quiet install ufw
+    info "Give the address range your VPN hands out to people, in CIDR form, e.g. 10.8.0.0/24."
+    info "If unsure, connect to your VPN and look at your own VPN address: 10.8.0.5 usually means 10.8.0.0/24."
+    while true; do
+      ask GF_VPN_CIDR "Your VPN address range (CIDR)" "" '^[0-9./]+$'
+      is_cidr "$GF_VPN_CIDR" && break
+      warn "'$GF_VPN_CIDR' is not a valid range like 10.8.0.0/24."; sed -i '/^GF_VPN_CIDR=/d' "$GF_CONF"; unset GF_VPN_CIDR
+    done
+  fi
+
+  # ---- firewall: SSH only from the VPN (+ a private network the user names), never locking out this session
+  me=$(ssh_client_ip)
+  def_extra=none
+  if [[ -n $me ]] && is_private_ip "$me"; then def_extra=$(python3 -c "import ipaddress,sys;print(ipaddress.ip_network(sys.argv[1]+'/24',strict=False))" "$me"); fi
+  info ""
+  info "SSH will be allowed only from the VPN ($GF_VPN_CIDR)."
+  info "You can also keep SSH open from one private network (for example your cloud's internal network),"
+  info "so you can still get in if the VPN is down. Type 'none' to allow the VPN only."
+  while true; do
+    ask GF_SSH_EXTRA_CIDR "Also allow SSH from this private network" "$def_extra" '^(none|[0-9./]+)$'
+    [[ $GF_SSH_EXTRA_CIDR == none ]] && break
+    if is_cidr "$GF_SSH_EXTRA_CIDR" && is_private_ip "${GF_SSH_EXTRA_CIDR%/*}"; then break; fi
+    warn "Use a private range like 10.0.0.0/24, or 'none'. Public ranges are not allowed for SSH."
+    sed -i '/^GF_SSH_EXTRA_CIDR=/d' "$GF_CONF"; unset GF_SSH_EXTRA_CIDR
+  done
+
+  safe=0
+  if [[ -z $me ]]; then safe=1                                   # console session, not SSH
+  elif ip_in_cidr "$me" "$GF_VPN_CIDR"; then safe=1
+  elif [[ $GF_SSH_EXTRA_CIDR != none ]] && ip_in_cidr "$me" "$GF_SSH_EXTRA_CIDR"; then safe=1; fi
+
+  if [[ $safe == 0 ]]; then
+    warn "You are connected from $me, which is outside the VPN and outside the network you allowed."
+    warn "Turning the firewall on now would cut you off, so it stays OFF for now."
+    info "Connect to the VPN, SSH in again over it (ssh <you>@${WG_NET}.1), then run: sudo ./gigafrost setup vpn"
+    die "Firewall not enabled yet (this protects you from being locked out)."
+  fi
+
+  run ufw --force reset >/dev/null
+  run ufw default deny incoming
+  run ufw default allow outgoing
+  run ufw allow from "$GF_VPN_CIDR" to any port 22 proto tcp comment 'gigafrost: SSH over VPN'
+  [[ $GF_SSH_EXTRA_CIDR != none ]] && run ufw allow from "$GF_SSH_EXTRA_CIDR" to any port 22 proto tcp comment 'gigafrost: SSH private network'
+  [[ $GF_VPN_MODE == 1 ]] && run ufw allow "$WG_PORT/udp" comment 'gigafrost: WireGuard'
+  [[ $GF_VPN_MODE == 1 ]] && run ufw allow in on "$WG_IF" comment 'gigafrost: anything over the VPN'
+  run ufw --force enable
+
+  if [[ $GF_VPN_MODE == 1 ]]; then
+    head1 "Connect now"
+    info "Import the QR code or file above into the WireGuard app and switch it on."
+    info "Then test from your own computer:  ping ${WG_NET}.1     and later:  ssh <you>@${WG_NET}.1"
+    if [[ $GF_NONINTERACTIVE != 1 ]] && confirm "Have you switched the VPN on? (the check below waits up to 60 seconds)" y; then
+      for _ in $(seq 1 12); do vpn_any_handshake && break; sleep 5; done
+    fi
+  fi
+fi
+
+head1 "Checking: vpn"
+check "Firewall is on"                                    bash -c "ufw status | grep -q 'Status: active'"
+check "SSH allowed from the VPN range ($GF_VPN_CIDR)"     bash -c "ufw status | grep -E '^22/tcp' | grep -qF '${GF_VPN_CIDR}'"
+check "SSH not open to the whole internet"                bash -c "! ufw status | grep -E '^22(/tcp)? ' | grep -qE 'Anywhere'"
+check "Your SSH connection ($(ssh_client_ip)) is still allowed (no lock-out)" ssh_session_allowed
+if [[ ${GF_VPN_MODE:-1} == 1 ]]; then
+  check "WireGuard VPN is running"                        systemctl is-active "wg-quick@$WG_IF"
+  check "WireGuard starts after a reboot"                 systemctl is-enabled "wg-quick@$WG_IF"
+  check "WireGuard port ${WG_PORT}/udp open in firewall"  bash -c "ufw status | grep -q '^${WG_PORT}/udp'"
+  check "At least one person has VPN access"              bash -c "ls $WG_DIR/clients/*.conf >/dev/null 2>&1"
+  if vpn_any_handshake; then check "A person has connected over the VPN" true
+  else warn "Nobody has connected over the VPN yet. Connect, then run: sudo ./gigafrost verify vpn"; fi
+fi
+gate
+[[ ${GF_VPN_MODE:-1} == 1 ]] && info "Add more people any time: sudo ./gigafrost vpn add <name>   (list: sudo ./gigafrost vpn list)"

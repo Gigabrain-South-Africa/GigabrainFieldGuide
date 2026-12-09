@@ -5,8 +5,8 @@
 # WHY: Installs the newest NVIDIA data-centre driver, keeps the GPUs initialised between jobs, and locks the driver so automatic updates cannot break it.
 # Proven on: GigaForge_DevQuadGPU1, ledger steps S1.1-S1.9 (595 -> 620.70.06).
 source "$(dirname "$(readlink -f "$0")")/../lib/common.sh"
-load_conf; start_log 01
-require_stage 00
+load_conf; start_log
+require_stage vpn
 
 latest_branch() {  # newest non-transitional nvidia-driver-N-server-open package
   apt-cache search --names-only '^nvidia-driver-[0-9]+-server-open$' | grep -v transitional | awk '{print $1}' | sort -V | tail -1
@@ -17,7 +17,7 @@ driver_pkgs() {   # every installed package built from an nvidia-graphics-driver
 loaded_version() { sed -n 's/.*Kernel Module for x86_64 *\([0-9.]*\).*/\1/p' /proc/driver/nvidia/version 2>/dev/null; }
 
 if [[ ${GF_MODE:-run} == run ]]; then
-  head1 "Stage 01 · NVIDIA driver"
+  head1 "Step driver · NVIDIA driver"
   run apt_quiet update
   PKG=$(latest_branch); [[ -n $PKG ]] || die "No nvidia-driver-*-server-open package found in apt."
   BR=$(sed 's/nvidia-driver-\([0-9]*\)-.*/\1/' <<<"$PKG")
@@ -49,12 +49,12 @@ EOF
 
   want=${CAND%%-*}
   if [[ $(loaded_version) != "$want" ]]; then
-    reboot_if_needed 01 "driver $want is installed but not loaded yet"
+    reboot_if_needed x "driver $want is installed but not loaded yet"
   fi
   run systemctl restart nvidia-persistenced
 fi
 
-head1 "Gate 01 · NVIDIA driver"
+head1 "Checking: driver"
 PCI=$(gpu_count_pci)
 USR=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1 || true)
 check "nvidia-smi runs"                                   nvidia-smi -L
@@ -65,5 +65,5 @@ check "nouveau not loaded"                                bash -c "! lsmod | gre
 check "Persistence mode enabled on every GPU"             bash -c "! nvidia-smi --query-gpu=persistence_mode --format=csv,noheader | grep -vq Enabled"
 check "Driver packages held against auto-upgrade"         bash -c "[ \$(apt-mark showhold | grep -c nvidia) -ge 5 ]"
 check "No GPU reporting an error state"                   bash -c "! nvidia-smi -q | grep -qiE 'Pending *: *Yes|Retired Pages.*Yes'"
-gate 01
+gate
 nvidia-smi --query-gpu=index,name,memory.total,driver_version,persistence_mode --format=csv
