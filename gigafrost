@@ -8,7 +8,7 @@
 #   sudo ./gigafrost setup <step>     do (or redo) one step, e.g.  setup driver
 #   sudo ./gigafrost verify <step>    check one step without changing anything, e.g.  verify engine
 #   sudo ./gigafrost verify all       check every step that is done
-#   sudo ./gigafrost vpn add <name>   give a person admin VPN access (QR code + file)
+#   sudo ./gigafrost vpn add <name>   give a person admin VPN access (shows their VPN file)
 #   sudo ./gigafrost vpn share <name> one-time download link for that person (24 h)
 #   sudo ./gigafrost vpn list|show <name>|remove <name>
 #   sudo ./gigafrost steps            list every step with what it does and how long it takes
@@ -108,7 +108,7 @@ case $cmd in
     [[ -f /etc/wireguard/wg-gf.conf ]] || die "The WireGuard VPN is not set up on this server. Run: sudo ./gigafrost setup vpn"
     sub=${1:-list}; shift || true
     case $sub in
-      add|show|share|remove) [[ -n ${1-} ]] || die "Whose access? e.g. sudo ./gigafrost vpn $sub lean-laptop"; "vpn_$sub" "$1" ;;
+      add|show|share|remove) [[ -n ${1-} ]] || die "Whose access? e.g. sudo gigafrost vpn $sub lean-laptop"; "vpn_$sub" "$@" ;;
       list) vpn_list ;;
       *) die "Unknown vpn command '$sub'. Use: add, share, show, list, remove" ;;
     esac ;;

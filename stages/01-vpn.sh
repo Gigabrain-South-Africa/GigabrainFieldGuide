@@ -46,7 +46,7 @@ if [[ ${GF_MODE:-run} == run ]]; then
     save_conf GF_VPN_CIDR "$WG_NET.0/24"
 
     ask GF_VPN_FIRST_PERSON "A short name for YOUR VPN access, e.g. thandi-laptop" "" '^[a-z0-9][a-z0-9_-]{0,31}$' "Use lower-case letters, digits and - only, no spaces, e.g. thandi-laptop."
-    [[ -f $WG_DIR/clients/$GF_VPN_FIRST_PERSON.conf ]] || vpn_add "$GF_VPN_FIRST_PERSON"
+    [[ -f $WG_DIR/clients/$GF_VPN_FIRST_PERSON.conf ]] || GF_VPN_QUIET_ADD=1 vpn_add "$GF_VPN_FIRST_PERSON"
     record_version wireguard-tools "$(wg --version | awk '{print $2}')"
   else
     run apt_quiet install ufw
@@ -61,10 +61,9 @@ if [[ ${GF_MODE:-run} == run ]]; then
 
   if [[ $GF_VPN_MODE == 1 ]]; then
     head1 "Connect to the VPN now (before the firewall goes on)"
-    info "Use one of the ways above to put the VPN file on your laptop or phone, and switch it on in WireGuard."
-    info "Then test from your own computer:  ping ${WG_NET}.1"
     if vpn_any_handshake; then info "A VPN connection is already active. Good."
     elif [[ $GF_NONINTERACTIVE != 1 ]]; then
+      vpn_show "$GF_VPN_FIRST_PERSON"
       while ! vpn_any_handshake; do
         confirm "Is the VPN switched on in the WireGuard app? (y = check now, n = skip for now)" y || { warn "Skipped. Nobody has tested the VPN yet."; break; }
         info "Waiting up to 60 seconds for your device to connect..."

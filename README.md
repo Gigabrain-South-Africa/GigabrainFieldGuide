@@ -81,7 +81,7 @@ Press Enter to accept a suggested answer. What you need to do yourself:
 | Step | What you do |
 |---|---|
 | 0 · Check the server | Press Enter twice. If it asks to restart: `y`, wait a minute, log in again, `cd ~/GigabrainFieldGuide && sudo ./gigafrost`. |
-| 1 · Admin VPN | Press Enter for "1". Type the **floating IP**. Give your VPN access a short name (e.g. `thandi-laptop`). Load the VPN file the tool shows into the WireGuard app (copy the text, **Add empty tunnel**, paste, **Save**, **Activate**; phone: scan the QR code), then answer `y`. Press Enter to keep SSH from your current network as a backup. |
+| 1 · Admin VPN | Press Enter for "1". Type the **floating IP**. Give your VPN access a short name (e.g. `thandi-laptop`). The tool prints your VPN file between two dashed lines: copy it, then in the WireGuard app **Add Empty Tunnel**, delete what is there, paste, **Save**, **Activate**. Back in the tool, press Enter at "Is the VPN switched on?". Press Enter to keep SSH from your current network as a backup. |
 | 2 · NVIDIA driver | Nothing. Answer `y` to the restart, wait a minute, log in again and run `sudo ./gigafrost`. |
 | 3 · Docker | Nothing. |
 | 4 · GPU pair | Press Enter for cards `0,1`. |

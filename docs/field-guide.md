@@ -159,12 +159,13 @@ The step list in the tool always matches this table: `sudo ./gigafrost steps`.
 | Is the VPN switched on? | Load the VPN file (below), switch it on in the app, then answer `y`. The tool waits up to 60 s for it to connect. Not ready yet? Answer `n`: the step continues and says clearly that the VPN is **not tested**; connect later and run `sudo ./gigafrost verify vpn` |
 | Also allow SSH from this private network | Press Enter. The suggestion is the private network your login comes from now, kept as a backup way in (only machines inside your cloud network can use it). `none` = VPN-only SSH; choose it only after the VPN is tested |
 
-**Loading your VPN file.** The tool shows the file and four ways to load it:
+**Loading your VPN file.** The tool prints your VPN file on the screen, between `----- copy from the next line -----` and `----- copy up to the line above -----`, with the steps above it:
 
-- **Laptop, copy and paste (easiest):** run the `sudo cat ...` command it shows, copy the text that starts with `[Interface]`, then in WireGuard **Add empty tunnel**, replace the text with yours, **Save**, **Activate**.
-- **Laptop, file:** copy the file with `scp` as shown, then **Import tunnel(s) from file**.
-- **Phone:** **+**, **Scan from QR code**.
-- **Link:** `sudo ./gigafrost vpn share <name>` (only with a public address from step 8).
+1. Install the WireGuard app: [wireguard.com/install](https://www.wireguard.com/install).
+2. In the app choose **Add Empty Tunnel** (Mac: **+** at the bottom left; Windows: the arrow next to **Add Tunnel**). Delete the text the app puts there, paste all the text between the dashed lines, give it a name, **Save**.
+3. Click **Activate**, then press Enter in the tool at "Is the VPN switched on?".
+
+The file is your key to the VPN: it is never written to a log. Show it again any time with `sudo gigafrost vpn show <name>`. Other ways: a phone QR code with `sudo gigafrost vpn show <name> --qr`, or a one-time download link with `sudo gigafrost vpn share <name>` (only with a public address from step 8).
 
 **Done when** the firewall is on, SSH is open only to the VPN and your chosen network, WireGuard runs and starts at boot, and your connection is still allowed. From now on you can log in with `ssh -i mykey.pem ubuntu@10.66.0.1` over the VPN.
 
@@ -402,7 +403,7 @@ curl https://api.yourcompany.com/v1/chat/completions \
 | `... Cloudflare Origin certificate ... GREY (DNS only)` | In Cloudflare DNS click the record's grey cloud so it turns orange (Proxied), or use a public certificate. Then `sudo ./gigafrost setup https` |
 | `Cannot read /tmp/....pem` | Copy the certificate files to the server first (step 8, "Before you start"), then `setup https` |
 | `certificate and the private key do not belong together` / `not for <your address>` / `has expired` | You copied the wrong files. Get the matching certificate + key for your address, copy them, `setup https` |
-| `Share links need a public address` | Use `sudo ./gigafrost vpn show <name>` (QR code / file) instead, or set up a public address in step 8 |
+| `Share links need a public address` | Use `sudo gigafrost vpn show <name>` (prints the file; add `--qr` for a phone) instead, or set up a public address in step 8 |
 | `Too many sign-in attempts from your address` | 5 wrong sign-ins in a minute. Wait one minute, then sign in with the right password. Forgot it: `sudo ./gigafrost setup gateway`, answer `y` to change it |
 | Browser page "Giga Frost is starting or stopped" | The gateway is not running. On the server: `sudo ./gigafrost setup gateway` starts it again (`verify gateway` only checks) |
 | `No VPN access called '<name>'` | Check the name with `sudo ./gigafrost vpn list`, or add it: `sudo ./gigafrost vpn add <name>` |

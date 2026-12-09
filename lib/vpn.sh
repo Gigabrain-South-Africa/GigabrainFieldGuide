@@ -45,23 +45,26 @@ AllowedIPs = $WG_NET.0/24
 PersistentKeepalive = 25
 EOF
   head1 "VPN access created for $name ($ip)"
-  vpn_show "$name"
+  [[ -n ${GF_VPN_QUIET_ADD-} ]] || vpn_show "$name"
 }
 
-vpn_show() {
+vpn_show() {  # vpn_show NAME [--qr]
   local f=$WG_DIR/clients/$1.conf
-  [[ -f $f ]] || die "No VPN access called '$1'. See who has access: sudo ./gigafrost vpn list"
-  info "VPN file for $1: $f"
-  info "Get it onto the device in ONE of these ways:"
-  info "  a) Laptop, easiest: run  sudo cat $f  in this window, copy the text, then in the"
-  info "     WireGuard app choose 'Add empty tunnel' (Windows/Mac), delete what is there, paste, Save, Activate."
-  info "  b) Laptop: copy the file with scp from YOUR computer, using the same address you logged in with:"
-  info "     sudo cp $f ~ && sudo chown \$SUDO_USER ~/$1.conf   (here), then on your laptop:"
-  info "     scp -i <your key> <you>@<server address>:$1.conf .   and 'Import tunnel(s) from file'."
-  info "  c) A one-time download link (needs the https step): sudo ./gigafrost vpn share $1"
-  info "  d) Phone: in the WireGuard app tap +, 'Scan from QR code', and scan this:"
-  qrencode -t ansiutf8 < "$f"
-  info "(The QR code above is for phones. The file path is: $f)"
+  [[ -f $f ]] || die "No VPN access called '$1'. See who has access: sudo gigafrost vpn list"
+  head1 "Your VPN file ($1)"
+  info "1. Install the WireGuard app on your laptop: https://www.wireguard.com/install"
+  info "2. In the app choose 'Add Empty Tunnel' (Mac: the + at the bottom left; Windows: the arrow next to 'Add Tunnel')."
+  info "   Delete the text the app puts there, then paste ALL the text between the two dashed lines below. Give it a name, Save."
+  info "3. Click Activate. Then come back to this window."
+  sleep 0.5   # let the step log catch up: the file goes straight to the screen, never into a log (it holds a private key)
+  if { printf -- '\n----- copy from the next line -----\n'; cat "$f"; printf -- '----- copy up to the line above -----\n\n'; } >/dev/tty 2>/dev/null; then
+    info "Keep that text private: it is your key to the VPN. Lost it? Show it again any time: sudo gigafrost vpn show $1"
+  else
+    info "Show the file on a terminal with: sudo gigafrost vpn show $1"
+  fi
+  info "On a phone instead: sudo gigafrost vpn show $1 --qr   (then 'Scan from QR code' in the WireGuard app)."
+  [[ ${2-} == --qr ]] && qrencode -t ansiutf8 < "$f" >/dev/tty
+  return 0
 }
 
 vpn_list() {
