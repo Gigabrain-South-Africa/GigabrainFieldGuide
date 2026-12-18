@@ -1,0 +1,2 @@
+# Reviewed exceptions for tools/golden-advisories.py: one GHSA ID per line, then why it is accepted and until when.
+# Example:  GHSA-xxxx-xxxx-xxxx  only affects the Realtime API, which the gateway does not expose; review by 2027-01-31

@@ -122,6 +122,7 @@ When you see any of these, **offer help before moving on**: say in one or two pl
 - Answers live in `/etc/gigafrost/gigafrost.env` (root only). Other answers you may set with `agent set`: `GF_HOSTNAME`, `GF_MODELS_DIR` (default `/opt/models`), `GF_ENGINE_MODELS` (default: the model chosen).
 - Steps, in order: preflight (may restart), vpn, driver (restarts), docker, gpu-link, models (15 to 40 min), engine, gateway (password checkpoint), https, selftest.
 - The VPN is not tested until a person imports the VPN file into the WireGuard app and connects; the `DONE` message says how. This does not block the setup.
+- Every version the tool installs is pinned in `golden.lock` (the golden config). Never install or pull anything else, never use `:latest`, and never set image overrides. `sudo ./gigafrost golden` shows whether the server matches.
 - The gateway image is public (`ghcr.io/gigabrain-south-africa/giga-frost`). With no internet access to ghcr.io the gateway step fails; the person then needs the offline kit (field guide, section 2).
 - Afterwards: API at `<address>/v1` (OpenAI format), model `qwen3.8-27b` or `qwen4-35b-a3b`, keys made in the admin console under Virtual Keys, `max_tokens` of at least 2000 (the models think first). Sign-ins are limited to 5 per minute: never loop login attempts.
 - Optional speed test, only when the server is idle: `sudo tools/benchmark.sh` (stops the engine for about 25 minutes).

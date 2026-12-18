@@ -2,7 +2,7 @@
 # STEP: docker
 # TITLE: Install Docker with GPU support
 # TIME: ~3 min
-# WHY: Installs Docker and the NVIDIA Container Toolkit so the inference engines can run in containers and use the GPUs, with log rotation so logs cannot fill the disk.
+# WHY: Installs the golden (pinned) versions of Docker and the NVIDIA Container Toolkit so the inference engines can run in containers and use the GPUs, with log rotation so logs cannot fill the disk.
 # Proven on: GigaForge_DevQuadGPU1, ledger steps S2.1-S2.5.
 source "$(dirname "$(readlink -f "$0")")/../lib/common.sh"
 load_conf; start_log
@@ -18,7 +18,11 @@ if [[ ${GF_MODE:-run} == run ]]; then
   run_sh "curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | gpg --batch --yes --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg"
   run_sh "curl -fsSL https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' > /etc/apt/sources.list.d/nvidia-container-toolkit.list"
   run apt_quiet update
-  run apt_quiet install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin nvidia-container-toolkit
+  # Exact golden versions (golden.lock), held so 'apt upgrade' cannot move them. Older Docker versions stay in
+  # Docker's and NVIDIA's repositories, so these pins keep working for new servers.
+  info "Golden versions (config $GOLDEN_ID): Docker $PIN_DOCKER_CE, containerd $PIN_CONTAINERD, NVIDIA Container Toolkit $PIN_NVIDIA_CTK"
+  # shellcheck disable=SC2046
+  apt_install_golden $(golden_apt_docker) $(golden_apt_ctk)
   # Restart Docker only if its config really changes: a restart stops every running container (engines, gateway).
   before=$(sha256sum /etc/docker/daemon.json 2>/dev/null || true)
   run nvidia-ctk runtime configure --runtime=docker
@@ -43,9 +47,7 @@ PY"
   record_version docker-compose "$(docker compose version --short)"
   record_version nvidia-container-toolkit "$(nvidia-ctk --version | awk '/version/{print $NF; exit}')"
   # Docker Hub sometimes times out for a moment: try 3 times before giving up.
-  for i in 1 2 3; do run docker pull -q ubuntu:latest && break
-    [[ $i == 3 ]] && die "Could not download a test image from Docker Hub (registry-1.docker.io) after 3 tries. Check the server can reach it (outbound HTTPS), wait a minute and run: sudo ./gigafrost setup docker"
-    warn "Docker Hub did not answer; trying again in 20 seconds ($i of 3)."; sleep 20; done
+  image_ensure "$IMG_HELPER" "small test (Ubuntu)"
 fi
 
 head1 "Checking: docker"
@@ -53,7 +55,8 @@ N=$(nvidia-smi -L | wc -l || true)
 check "Docker daemon active"                         systemctl is-active docker
 check "docker compose available"                     docker compose version
 check "NVIDIA runtime registered with Docker"        bash -c "docker info 2>/dev/null | grep -qi 'Runtimes:.*nvidia'"
+check "Docker, containerd and the NVIDIA toolkit are the golden versions, held" bash -c "for p in $(golden_apt_docker) $(golden_apt_ctk); do v=\$(dpkg-query -W -f='\${Version}' \${p%%=*}) && v=\${v#*:} && [ \"\${v%%-*}\" = \"\${p#*=}\" ] && apt-mark showhold | grep -qx \${p%%=*} || exit 1; done"
 check "Log rotation configured"                      bash -c "jq -e '.\"log-opts\".\"max-size\"' /etc/docker/daemon.json"
-check "Container sees all $N GPUs"                   bash -c "[ \$(docker run --rm --gpus all ubuntu:latest nvidia-smi -L | wc -l) -eq $N ]"
-check "Container limited to GPU 0 sees exactly one"  bash -c "[ \$(docker run --rm --gpus '\"device=0\"' ubuntu:latest nvidia-smi -L | wc -l) -eq 1 ]"
+check "Container sees all $N GPUs"                   bash -c "[ \$(docker run --rm --gpus all $IMG_HELPER nvidia-smi -L | wc -l) -eq $N ]"
+check "Container limited to GPU 0 sees exactly one"  bash -c "[ \$(docker run --rm --gpus '\"device=0\"' $IMG_HELPER nvidia-smi -L | wc -l) -eq 1 ]"
 gate

@@ -1,0 +1,10 @@
+# Reviewed exceptions for the "Golden config check" vulnerability scans (Trivy ignore file).
+# Only for a finding that cannot be fixed by updating the golden config yet, or that cannot be reached in
+# this setup. Every entry needs: the ID, the reason (statement) and an expiry date, after which the scan
+# fails again and the exception must be reviewed. Example:
+#
+#   - id: CVE-2026-00000
+#     paths: ["usr/lib/python3/dist-packages/example"]
+#     statement: "Only reachable through feature X, which the engine does not enable (flags in stages/06-engine.sh). Upstream fix expected in 0.36."
+#     expired_at: 2027-01-31
+vulnerabilities: []

@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# golden-lint: fails if anything in the tool could install an unpinned component.
+# Runs in the "Golden config check" workflow on every push and pull request; run it locally before committing.
+#   tools/golden-lint
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+bad=0
+sec=0
+fail() { printf 'FAIL  %s\n' "$*"; bad=1; sec=1; }
+ok()   { [[ $sec == 0 ]] && printf 'ok    %s\n' "$*"; sec=0; }
+
+# 1. golden.lock is complete and every value has the right shape.
+# shellcheck source=/dev/null
+source golden.lock
+for k in GOLDEN_ID PIN_DOCKER_CE PIN_CONTAINERD PIN_BUILDX PIN_COMPOSE PIN_NVIDIA_CTK PIN_DRIVER_BRANCH PIN_DRIVER PIN_HF_HUB; do
+  [[ -n ${!k-} ]] || fail "golden.lock: $k is empty"
+done
+for k in IMG_VLLM IMG_VLLM_QWEN4 IMG_HELPER IMG_GATEWAY IMG_PROXY; do
+  [[ ${!k-} =~ ^[a-z0-9./_-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$ ]] || fail "golden.lock: $k is not name:tag@sha256:<64 hex> (${!k-})"
+done
+for k in REV_27b REV_qwen4 REV_small; do
+  [[ ${!k-} =~ ^[0-9a-f]{40}$ ]] || fail "golden.lock: $k is not a 40-character Hugging Face commit"
+done
+[[ $PIN_DRIVER == "$PIN_DRIVER_BRANCH".* ]] || fail "golden.lock: PIN_DRIVER $PIN_DRIVER is not in branch $PIN_DRIVER_BRANCH"
+ok "golden.lock is complete ($GOLDEN_ID)"
+
+# 2. Python requirements: every line pinned with == and hashed.
+req=tools/requirements-hf.txt
+n_pkg=$(grep -cE '^[A-Za-z0-9]' "$req"); n_pin=$(grep -cE '^[A-Za-z0-9_.-]+(\[[^]]*\])?==' "$req")
+[[ $n_pkg -gt 0 && $n_pkg == "$n_pin" ]] || fail "$req: every package must be pinned with == ($n_pin of $n_pkg)"
+awk '/^[A-Za-z0-9]/{if(p && !h) {print p; exit 1} p=$1; h=0} /--hash=sha256:/{h=1} END{if(p && !h){print p; exit 1}}' "$req" >/dev/null || fail "$req: a package has no --hash"
+grep -q "^huggingface-hub==$PIN_HF_HUB " "$req" || fail "$req: huggingface-hub is not $PIN_HF_HUB (golden.lock PIN_HF_HUB)"
+ok "$req: $n_pkg packages, all pinned and hashed"
+
+# 3. No floating references in the code that installs things (comments are ignored).
+code=(gigafrost lib/*.sh stages/*.sh tools/benchmark.sh tools/make-kit)
+scan() {  # scan REGEX "why"
+  local hits
+  hits=$(grep -nE "$1" "${code[@]}" 2>/dev/null | grep -vE '^[^:]+:[0-9]+:\s*#' || true)
+  if [[ -n $hits ]]; then fail "$2"; sed 's/^/        /' <<<"$hits"; fi
+}
+scan ':latest\b'                                     "an image is referenced by :latest"
+scan 'docker (pull|run)[^#]*\b(ubuntu|caddy|vllm/vllm-openai|lmsysorg/sglang):[A-Za-z0-9._-]+[\"'"' ]"  "an image is used by tag only (use the golden.lock variable, pinned by digest)"
+scan 'pip[0-9]?"? install( -q)? -U|pip[0-9]?"? install [^-]*(huggingface|hf)'  "a Python package is installed without --require-hashes"
+scan 'apt_quiet install[^#]*(docker-ce|containerd\.io|nvidia-container-toolkit|nvidia-driver-[0-9])[^=]*$' "a golden apt package is installed without an exact version"
+grep -nE 'hf" download ' stages/*.sh | grep -v -- '--revision' | grep -q . && fail "a model is downloaded without --revision"
+ok "no floating versions in the install code"
+
+# 4. Image build recipes: every FROM is pinned by digest, every Caddy module by version.
+while IFS= read -r f; do
+  while IFS= read -r line; do
+    [[ $line =~ ^FROM[[:space:]]+\$\{ ]] && continue          # FROM ${BASE}: the ARG is checked below
+    [[ $line =~ @sha256:[0-9a-f]{64} ]] || fail "$f: unpinned base image: $line"
+  done < <(grep -E '^FROM ' "$f")
+  grep -E '^ARG BASE=' "$f" | grep -qvE '@sha256:[0-9a-f]{64}' && fail "$f: ARG BASE is not pinned by digest"
+  grep -E -- '--with ' "$f" | grep -vE -- '--with [^ ]+@v[0-9]' | grep -q . && fail "$f: a Caddy module has no @version"
+done < <(find gateway -name Dockerfile)
+ok "image build recipes are pinned"
+
+# 5. The workflow's own actions are pinned by commit.
+if [[ -d .github/workflows ]]; then
+  grep -hE '^\s*-?\s*uses:' .github/workflows/*.yml | grep -vE '@[0-9a-f]{40}' | grep -q . && fail "a GitHub action is not pinned by commit SHA"
+  ok "workflow actions are pinned by commit"
+fi
+
+exit $bad

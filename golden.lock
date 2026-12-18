@@ -1,0 +1,44 @@
+# Giga Frost golden config: the exact version of every component this tool installs.
+#
+# Every step reads this file. Nothing is installed at "latest": a server set up today and one set up
+# next month get the same bits. The file changes only through the update process in docs/golden-config.md:
+# run tools/golden-refresh, let the "Golden config check" workflow scan the result, review, commit.
+# Plain KEY=VALUE lines (read by bash). Comments say where each value came from.
+
+GOLDEN_ID=2026.12.18-1
+GOLDEN_REVIEWED=2026-12-18
+
+# ---- apt packages from the vendor repositories (exact upstream version; the Ubuntu release part is
+#      matched on the server, e.g. 29.10.2 -> 5:29.10.2-1~ubuntu.24.04~noble). Held after install.
+PIN_DOCKER_CE=29.10.2              # docker-ce and docker-ce-cli (download.docker.com)
+PIN_CONTAINERD=2.4.3               # containerd.io
+PIN_BUILDX=0.39.1                  # docker-buildx-plugin
+PIN_COMPOSE=5.8.1                  # docker-compose-plugin
+PIN_NVIDIA_CTK=1.20.3              # nvidia-container-toolkit (+ -base, libnvidia-container1, libnvidia-container-tools)
+
+# ---- NVIDIA driver from the Ubuntu archive (restricted, -updates/-security). Held after install.
+# The Ubuntu archive keeps only the newest build of a branch, so when Ubuntu replaces this exact build
+# with a security update the tool installs that newer build of the SAME branch and reports it as drift
+# (GF_GOLDEN_STRICT=1 refuses instead). The branch itself never changes without a golden update.
+PIN_DRIVER_BRANCH=620              # nvidia-driver-620-server-open
+PIN_DRIVER=620.70.06
+
+# ---- container images: the tag is for people, the digest is what runs (a tag can be moved, a digest cannot).
+IMG_VLLM=vllm/vllm-openai:v0.35.0@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56
+IMG_VLLM_QWEN4=vllm/vllm-openai:qwen4@sha256:63a160daa7b2c7eac713d2097c6d84d52d4ccf9a935788acdd610a563d39d286
+IMG_HELPER=ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
+IMG_GATEWAY=ghcr.io/gigabrain-south-africa/giga-frost:v2.4.0-skin5@sha256:5fcbed1995dccbad3e558eb251085c4f5ca226198697d372f3d3f4eb769d218d
+IMG_PROXY=ghcr.io/gigabrain-south-africa/giga-frost-proxy:2.11.9@sha256:4a671173acc9c6ba78b10efc88312cadbdbcd43d3d9afad550e48133a8ab96c0
+
+# ---- model weights: Hugging Face commit, so a re-upload under the same name cannot change what is served.
+REV_27b=c3a462cc3d38cf351f3b26cbd763469eeb74ef81     # Qwen/Qwen3.8-27B-FP8
+REV_qwen4=96ea0a8503cae69ab63ba4710bce595e50d2998e   # Qwen/Qwen4-35B-A3B-FP8
+REV_small=2fc06364715b967f1860aea9cf38778875588b17   # Qwen/Qwen3.5-0.8B
+
+# ---- upstream versions inside the images, for the advisory check (tools/golden-advisories.py).
+UPSTREAM_VLLM=0.35.0               # IMG_VLLM
+UPSTREAM_BIFROST=2.4.0             # IMG_GATEWAY is Bifrost transports/v2.4.0 + the Giga Frost console patch
+UPSTREAM_CADDY=2.11.9              # IMG_PROXY
+
+# ---- Python download tool (hf): every package and its hash is in tools/requirements-hf.txt (pip --require-hashes).
+PIN_HF_HUB=2.8.0

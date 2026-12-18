@@ -28,6 +28,7 @@ if [[ ${GF_MODE:-run} == run ]]; then
     warn "$why"; forget_answer GF_ENGINE_GPUS; tries=$((tries+1))
     [[ $GF_NONINTERACTIVE == 1 || $tries -ge 3 ]] && die "No usable set of GPU cards was chosen. Nothing was changed. Run again and type 2 or 4 different card numbers from the list above, for example 0,1,2,3."
   done
+  require_pinned GF_VLLM_IMAGE "$GF_VLLM_IMAGE"
   pull_image_if_missing "$GF_VLLM_IMAGE" "vLLM"
   record_version vllm-image "$(image_digest "$GF_VLLM_IMAGE")"
 fi
@@ -38,8 +39,8 @@ if why=$(gpus_problem "${GF_ENGINE_GPUS-}"); then
   gate
 fi
 check "All $(gpu_list_count "${GF_ENGINE_GPUS-}") chosen cards are visible inside a container" \
-  bash -c "[ \$(docker run --rm --gpus '$(gpu_device_arg "$GF_ENGINE_GPUS")' ubuntu:latest nvidia-smi -L | wc -l) -eq $(gpu_list_count "${GF_ENGINE_GPUS-}") ]"
-check "The engine image is on this server" docker image inspect "$GF_VLLM_IMAGE"
+  bash -c "[ \$(docker run --rm --gpus '$(gpu_device_arg "$GF_ENGINE_GPUS")' $IMG_HELPER nvidia-smi -L | wc -l) -eq $(gpu_list_count "${GF_ENGINE_GPUS-}") ]"
+check "The golden engine image is on this server (pinned by digest)" image_present "$GF_VLLM_IMAGE"
 info "Testing the link between the cards (about 15 seconds): both cards add up a 256 MB block of numbers together, 10 times."
 LINK=$(link_test || true)
 if ! grep -q 'result ' <<<"$LINK"; then

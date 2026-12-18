@@ -44,41 +44,30 @@ if [[ ${GF_MODE:-run} == run ]]; then
   ensure_secret GF_SELFTEST_KEY sk-bf-
   ensure_secret GF_GATEWAY_RATECHECK_KEY sk-bf-
 
-  # 3. Image: the Gigabrain build of Bifrost ("Giga Frost": GB console + our defaults).
-  #    Default: pulled from GitHub Packages and pinned by digest. Offline fallback: the newest
-  #    gigaforge/giga-frost tag already on this server, else an image file (images/giga-frost*.tar
-  #    next to this tool, or /tmp). GF_GATEWAY_IMAGE in the answers file overrides all of this.
-  GF_GATEWAY_PUBLISHED=${GF_GATEWAY_PUBLISHED:-ghcr.io/gigabrain-south-africa/giga-frost:v2.4.0-skin5}
-  GF_GATEWAY_LOCAL_REPO=${GF_GATEWAY_LOCAL_REPO:-gigaforge/giga-frost}
-  newest_local() { docker images --format '{{.Repository}}:{{.Tag}}' "$GF_GATEWAY_LOCAL_REPO" | { grep -v '<none>' || true; } | sort -V | tail -1; }
-  if [[ -n ${GF_GATEWAY_IMAGE-} ]]; then
-    docker image inspect "$GF_GATEWAY_IMAGE" >/dev/null 2>&1 || run docker pull -q "$GF_GATEWAY_IMAGE"
-  elif docker image inspect "$GF_GATEWAY_PUBLISHED" >/dev/null 2>&1 || run docker pull -q "$GF_GATEWAY_PUBLISHED"; then
-    GF_GATEWAY_IMAGE=$GF_GATEWAY_PUBLISHED
-  else
-    warn "Could not download $GF_GATEWAY_PUBLISHED without logging in (the image is private, or this server cannot reach ghcr.io). Looking for a copy on this server instead."
-    GF_GATEWAY_IMAGE=$(newest_local)
-    if [[ -z $GF_GATEWAY_IMAGE ]]; then
-      tarball=$(ls -1 "$GF_ROOT"/images/giga-frost*.tar /tmp/giga-frost*.tar 2>/dev/null | sort -V | tail -1 || true)
-      if [[ -n $tarball ]]; then
-        info "Loading the Giga Frost gateway image from $tarball"
-        run docker load -i "$tarball"
-        GF_GATEWAY_IMAGE=$(newest_local)
-      fi
-    fi
-    if [[ -z $GF_GATEWAY_IMAGE ]]; then
-      info "No copy on this server either. Log in to GitHub to download it."
+  # 3. Image: the Gigabrain build of Bifrost ("Giga Frost": GB console + our defaults), pinned by digest in
+  #    golden.lock. Offline fallback: an image file (images/giga-frost*.tar next to this tool, or /tmp) is used
+  #    only if it holds exactly that image. GF_GATEWAY_IMAGE in the answers file overrides, with a digest.
+  GF_GATEWAY_IMAGE=${GF_GATEWAY_IMAGE:-$IMG_GATEWAY}
+  require_pinned GF_GATEWAY_IMAGE "$GF_GATEWAY_IMAGE"
+  if image_present "$GF_GATEWAY_IMAGE"; then
+    info "The golden gateway image is already on this server."
+  elif ! run docker pull -q "$GF_GATEWAY_IMAGE"; then
+    warn "Could not download $GF_GATEWAY_IMAGE without logging in (or this server cannot reach ghcr.io). Looking for an image file instead."
+    tarball=$(ls -1 "$GF_ROOT"/images/giga-frost*.tar /tmp/giga-frost*.tar 2>/dev/null | sort -V | tail -1 || true)
+    if [[ -n $tarball ]]; then
+      info "Loading the Giga Frost gateway image from $tarball"
+      load_pinned_tar "$tarball" "$GF_GATEWAY_IMAGE"
+    else
+      info "No image file either. Log in to GitHub to download it."
       info "You need a GitHub account with access to Gigabrain-South-Africa and a classic personal access token with read:packages."
-      ghcr_pull_with_login "$GF_GATEWAY_PUBLISHED" && GF_GATEWAY_IMAGE=$GF_GATEWAY_PUBLISHED
+      ghcr_pull_with_login "$GF_GATEWAY_IMAGE" || true
     fi
-    [[ -n $GF_GATEWAY_IMAGE ]] || die "The Giga Frost gateway image could not be downloaded and is not on this server. Either log in with a GitHub token that has read:packages (run this step again), or copy the file giga-frost-<version>.tar from your Gigabrain contact to /tmp on this server (scp ... ubuntu@<server>:/tmp/). Then run: sudo ./gigafrost setup gateway"
   fi
-  ref=$(docker image inspect "$GF_GATEWAY_IMAGE" --format '{{index .RepoDigests 0}}' 2>/dev/null || true)
-  [[ -n $ref ]] || ref=$(docker image inspect "$GF_GATEWAY_IMAGE" --format '{{.Id}}')   # locally built image
+  image_present "$GF_GATEWAY_IMAGE" || die "The golden Giga Frost gateway image ($GF_GATEWAY_IMAGE) could not be downloaded and is not on this server. Either log in with a GitHub token that has read:packages (run this step again), or copy the file giga-frost-<version>.tar for golden config $GOLDEN_ID from your Gigabrain contact to /tmp on this server (scp ... ubuntu@<server>:/tmp/). Then run: sudo ./gigafrost setup gateway"
+  ref=$GF_GATEWAY_IMAGE   # name:tag@sha256:... : the container runs exactly this digest
   save_conf GF_GATEWAY_IMAGE_REF "$ref"
-  record_version gateway-image "$GF_GATEWAY_IMAGE ($ref)"
+  record_version gateway-image "$ref"
   info "Gateway image: $GF_GATEWAY_IMAGE"
-  [[ $GF_GATEWAY_IMAGE == maximhq/bifrost:* ]] && warn "This is upstream Bifrost, not the Gigabrain Giga Frost build."
 
   # 4. Which model the engine serves.
   model=$(engine_model_name) || true
@@ -127,7 +116,7 @@ check "Root filesystem is read-only"                 bash -c "[ \"\$(docker insp
 check "All Linux capabilities dropped"               bash -c "docker inspect $C --format '{{.HostConfig.CapDrop}}' | grep -qi all"
 check "Cannot gain new privileges"                   bash -c "docker inspect $C --format '{{.HostConfig.SecurityOpt}}' | grep -q no-new-privileges"
 check "Memory and process limits set"                bash -c "[ \$(docker inspect $C --format '{{.HostConfig.Memory}}') -gt 0 ] && [ \$(docker inspect $C --format '{{.HostConfig.PidsLimit}}') -gt 0 ]"
-check "Image pinned to the resolved version"         bash -c "[ \"\$(docker inspect $C --format '{{.Config.Image}}')\" = '${GF_GATEWAY_IMAGE_REF-}' ]"
+check "Image is the golden one, pinned by digest"     bash -c "[ \"\$(docker inspect $C --format '{{.Config.Image}}')\" = '${GF_GATEWAY_IMAGE_REF-}' ] && grep -qF '${GF_GATEWAY_IMAGE_REF##*@}' '$GF_GOLDEN'"
 check "No GitHub login is left stored on this server" bash -c "! grep -q 'ghcr.io' \"\${DOCKER_CONFIG:-\$HOME/.docker}/config.json\" 2>/dev/null"
 check "Gateway runs the Gigabrain Giga Frost build"   bash -c "docker image inspect \"\$(docker inspect $C --format '{{.Image}}')\" --format '{{join .RepoTags \" \"}}' | grep -qE 'gigaforge/giga-frost:|ghcr.io/gigabrain-south-africa/giga-frost:'"
 # Network exposure

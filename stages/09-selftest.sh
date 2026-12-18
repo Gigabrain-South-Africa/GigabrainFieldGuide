@@ -32,6 +32,7 @@ fi
 
 head1 "Checking: selftest"
 check "The engine container is running"                          container_running
+check "Every installed component matches the golden config ($GOLDEN_ID)" golden_report
 check "Engine health check answers"                              etest health
 check "Engine lists the model name '$NM'"                        etest models
 check "Chat: a question gets the right answer"                   etest chat

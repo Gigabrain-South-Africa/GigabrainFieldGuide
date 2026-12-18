@@ -103,6 +103,7 @@ sudo ./gigafrost
 | `sudo ./gigafrost verify <step>` / `verify all` | Re-run only the checks; changes nothing |
 | `sudo ./gigafrost steps` | List every step with what it does |
 | `sudo ./gigafrost vpn add/share/list/remove <name>` | Manage who has VPN access |
+| `sudo ./gigafrost golden` | Compare what is installed with the golden config (the pinned, security-checked versions) |
 
 ---
 
@@ -180,7 +181,7 @@ The file is your key to the VPN: it is never written to a log. Show it again any
 
 ### Step 2 · `driver` · NVIDIA driver
 
-**What it does.** Installs the newest NVIDIA data-centre driver (the `-server-open` branch), switches on persistence mode, and holds the driver packages so an automatic update cannot break them. Then restarts the server.
+**What it does.** Installs the golden NVIDIA data-centre driver (the `-server-open` branch and build in `golden.lock`), switches on persistence mode, and holds the driver packages so an automatic update cannot break them. Then restarts the server.
 
 **Questions.** None. If it asks `Restart the server now?`, press Enter, wait a minute, log in again and run `sudo ./gigafrost`.
 
@@ -192,7 +193,7 @@ The file is your key to the VPN: it is never written to a log. Show it again any
 
 ### Step 3 · `docker` · Docker with GPU support
 
-**What it does.** Installs Docker and the NVIDIA Container Toolkit, with log rotation so logs cannot fill the disk. Docker is restarted only if its settings change.
+**What it does.** Installs the golden versions of Docker and the NVIDIA Container Toolkit (exact versions from `golden.lock`, held so `apt upgrade` cannot move them), with log rotation so logs cannot fill the disk. Docker is restarted only if its settings change.
 
 **Questions.** None.
 
@@ -218,7 +219,7 @@ The file is your key to the VPN: it is never written to a log. Show it again any
 
 ### Step 5 · `models` · Download the models
 
-**What it does.** Downloads the newest published version of the models you choose from Hugging Face, as a background service: closing the window or losing the connection does not stop it. Running the step again picks up where it left off. Afterwards every file is checked for presence and size.
+**What it does.** Downloads the models you choose from Hugging Face at the exact revision in the golden config, as a background service: closing the window or losing the connection does not stop it. Running the step again picks up where it left off. Afterwards every file is checked for presence and size.
 
 **Questions**
 
@@ -442,6 +443,9 @@ Not part of the setup. When the server is not in use, `sudo tools/benchmark.sh` 
 | `/opt/models/` | Model files |
 | `/var/lib/gigafrost/` | Which steps are done; gateway data |
 | `/var/log/gigafrost/` | A log of every run |
+| `/var/lib/gigafrost/versions.lock` | What was installed, and from which golden config |
+
+**Versions.** Nothing is installed at "latest". Every component (Docker, the NVIDIA toolkit and driver, the engine, gateway and proxy images, the model revisions, the download tool) has one exact version in the tool's `golden.lock`, checked for known vulnerabilities before release and again every week. Ubuntu's own packages still get Ubuntu's security updates. `sudo ./gigafrost golden` shows any difference. Details: `docs/golden-config.md`.
 
 **Open ports:**
 

@@ -165,11 +165,11 @@ stage_skipped() { [[ -f $GF_STATE_DIR/$1.skipped ]]; }
 stage_done()    { stage_passed "$1" || stage_skipped "$1"; }
 require_stage() { stage_passed "$1" || GF_NO_ANSWER_HINT=1 die "Step '$1' is not done yet. Do it first: sudo ./gigafrost setup $1"; }
 
-# record_version COMPONENT VALUE: what "latest" resolved to on this run.
+# record_version COMPONENT VALUE: what was installed on this run, with the golden config it came from.
 record_version() {
   local f=$GF_STATE_DIR/versions.lock
   touch "$f"; sed -i "/^$1\t/d" "$f"
-  printf '%s\t%s\t%s\n' "$1" "$2" "$(date -u +%FT%TZ)" >> "$f"
+  printf '%s\t%s\t%s\t%s\n' "$1" "$2" "golden ${GOLDEN_ID:-none}" "$(date -u +%FT%TZ)" >> "$f"
 }
 
 # ---- reboots ---------------------------------------------------------------------
@@ -227,3 +227,7 @@ ssh_session_allowed() {
   local me; me=$(ssh_client_ip); [[ -z $me ]] && return 0
   ufw status | awk '$1=="22/tcp" && $2=="ALLOW" {print $3}' | { while read -r n; do ip_in_cidr "$me" "$n" && exit 0; done; exit 1; }
 }
+
+# ---- golden config: pinned versions of everything installed (golden.lock) ----
+# shellcheck source=lib/golden.sh
+source "$GF_ROOT/lib/golden.sh"

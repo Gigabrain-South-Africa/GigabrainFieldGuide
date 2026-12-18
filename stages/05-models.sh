@@ -2,7 +2,7 @@
 # STEP: models
 # TITLE: Download the AI models
 # TIME: ~15 to 40 min (27B is ~29 GB, Qwen4 is ~57 GB); seconds when they are already there
-# WHY: Downloads the model files you chose from Hugging Face, always the newest published version. The download runs as a background service, so a dropped connection or a closed terminal cannot ruin it, and running this step again carries on where it stopped. Afterwards every file is checked for presence and size.
+# WHY: Downloads the model files you chose from Hugging Face, at the exact revision in the golden config (golden.lock). The download runs as a background service, so a dropped connection or a closed terminal cannot ruin it, and running this step again carries on where it stopped. Afterwards every file is checked for presence and size.
 # Proven on: GigaForge_DevQuadGPU1, ledger steps S4.1, S4.2 and S10.x.
 source "$(dirname "$(readlink -f "$0")")/../lib/common.sh"
 source "$(dirname "$(readlink -f "$0")")/../lib/engine.sh"
@@ -19,12 +19,12 @@ gb() { awk -v b="$1" 'BEGIN{printf "%.1f", b/1073741824}'; }
 unit_state() { systemctl show -p ActiveState --value "$1" 2>/dev/null || echo inactive; }
 unit_busy() { case $(unit_state "$1") in active|activating|reloading|deactivating) return 0 ;; *) return 1 ;; esac; }
 
-# Ask Hugging Face for the newest revision of the model and the size of every file: prints "SHA TOTAL_BYTES".
-latest_revision() {  # latest_revision REPO MANIFEST_PATH
-  HF_TOKEN=${GF_ENGINE_HF_TOKEN-} "$GF_VENV/bin/python" - "$1" "$2" <<'PY'
+# Ask Hugging Face for the size of every file in the golden revision of the model: prints "SHA TOTAL_BYTES".
+golden_revision() {  # golden_revision REPO MANIFEST_PATH REVISION
+  HF_TOKEN=${GF_ENGINE_HF_TOKEN-} "$GF_VENV/bin/python" - "$1" "$2" "$3" <<'PY'
 import json, os, sys
 from huggingface_hub import HfApi
-i = HfApi().model_info(sys.argv[1], files_metadata=True)
+i = HfApi().model_info(sys.argv[1], revision=sys.argv[3], files_metadata=True)
 sizes = {s.rfilename: s.size for s in i.siblings if s.size is not None}
 os.makedirs(os.path.dirname(sys.argv[2]), exist_ok=True)
 json.dump(sizes, open(sys.argv[2], "w"))
@@ -34,22 +34,24 @@ PY
 
 download_model() {  # download_model KEY
   model_info "$1"
-  local base unit rev sha total have remaining free local_sha
+  local base unit rev sha total have remaining free local_sha want_var=REV_$1
+  local want=${!want_var}
+  [[ $want =~ ^[0-9a-f]{40}$ ]] || die "golden.lock has no pinned revision for model $1 (REV_$1). Download the tool again."
   base=$(basename "$M_DIR"); unit=gf-dl-$1
   head1 "Model: $M_LABEL"
   mkdir -p "$M_DIR"
-  if ! rev=$(latest_revision "$M_REPO" "$GF_STATE_DIR/models/$base.sizes.json" 2>/dev/null); then
-    if ! unit_busy "$unit" && ! model_problem "$1" >/dev/null; then
-      warn "Could not reach Hugging Face to ask for the newest version. Keeping the copy that is already on this server (it is complete)."
+  if ! rev=$(golden_revision "$M_REPO" "$GF_STATE_DIR/models/$base.sizes.json" "$want" 2>/dev/null); then
+    if ! unit_busy "$unit" && ! model_problem "$1" >/dev/null && [[ $(head -1 "$M_DIR/.cache/huggingface/download/config.json.metadata" 2>/dev/null) == "$want" ]]; then
+      warn "Could not reach Hugging Face. The copy on this server is the golden revision and complete, so it is kept."
       return 0
     fi
     die "Could not reach Hugging Face (huggingface.co) to look up $M_REPO. Check this server's internet connection (and the token, if you gave one), then run: sudo ./gigafrost setup models"
   fi
   read -r sha total <<<"$rev"
   local_sha=$(head -1 "$M_DIR/.cache/huggingface/download/config.json.metadata" 2>/dev/null || true)
-  info "Newest published version: ${sha:0:12} ($(gb "$total") GB)"
+  info "Golden revision: ${sha:0:12} ($(gb "$total") GB, golden config $GOLDEN_ID)"
   if ! unit_busy "$unit" && [[ $local_sha == "$sha" ]] && ! model_problem "$1" >/dev/null; then
-    info "Already downloaded, complete and up to date. Nothing to download."
+    info "Already downloaded, complete and at the golden revision. Nothing to download."
     record_version "model-$1" "$M_REPO@$sha"; return 0
   fi
   if unit_busy "$unit"; then
@@ -62,7 +64,7 @@ download_model() {  # download_model KEY
     systemctl reset-failed "$unit" 2>/dev/null || true
     run systemd-run --unit="$unit" --description="GigaFrost model download $M_REPO" \
       --property=Restart=on-failure --property=RestartSec=15 --property=EnvironmentFile=-/etc/gigafrost/hf.env \
-      "$GF_VENV/bin/hf" download "$M_REPO" --local-dir "$M_DIR"
+      "$GF_VENV/bin/hf" download "$M_REPO" --revision "$want" --local-dir "$M_DIR"
   fi
   info "The download runs as a background service ($unit). You can close this window; run this step again to carry on watching."
   local t0 prev cur now speed pct left idle=0 last_t
@@ -120,16 +122,19 @@ if [[ ${GF_MODE:-run} == run ]]; then
     info "Installing the Hugging Face download tool (hf) in its own Python environment."
     python3 -m venv "$GF_VENV" 2>/dev/null || { run apt_quiet install python3-venv; run python3 -m venv "$GF_VENV"; }
   fi
-  run "$GF_VENV/bin/pip" install -q -U "huggingface_hub[hf_xet]"
+  # Exact versions with their hashes (tools/requirements-hf.txt): pip refuses any file that does not match.
+  run "$GF_VENV/bin/pip" install -q --require-hashes -r "$GF_ROOT/tools/requirements-hf.txt"
   record_version hf-cli "$("$GF_VENV/bin/hf" version | awk '/version/{print $2; exit}')"
   for k in $(selected_models); do download_model "$k"; done
 fi
 
 head1 "Checking: models"
 check "Hugging Face download tool (hf) is installed" "$GF_VENV/bin/hf" version
+check "The download tool is the golden version ($PIN_HF_HUB)" bash -c "[ \"\$('$GF_VENV/bin/pip' show huggingface_hub 2>/dev/null | awk '/^Version:/{print \$2}')\" = '$PIN_HF_HUB' ]"
 for k in $(selected_models); do
   model_info "$k"
   check "$M_LABEL: config, tokenizer and every weight file are present at the right size" model_ok "$k"
+  rv=REV_$k; check "$M_LABEL: is the golden revision ${!rv:0:12}" bash -c "[ \"\$(head -1 '$M_DIR/.cache/huggingface/download/config.json.metadata' 2>/dev/null)\" = '${!rv}' ]"
   check "$M_LABEL: no download of it is still running" bash -c "! systemctl is-active --quiet gf-dl-$k"
 done
 check "At least 20 GB of disk space is still free" bash -c "[ \$(df --output=avail -B1 $GF_MODELS_DIR | tail -1) -gt 21474836480 ]"

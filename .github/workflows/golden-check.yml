@@ -1,0 +1,125 @@
+# Golden config check: proves that everything the tool installs is pinned and has no known fixable
+# HIGH or CRITICAL vulnerability. Runs on every change, every Monday (new advisories appear after release),
+# and by hand (Actions > Golden config check > Run workflow). A scheduled failure opens an issue.
+name: Golden config check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 4 * * 1"          # Monday 06:00 SAST (04:00 UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  # What fails the check: a HIGH or CRITICAL vulnerability that has a fix. Unfixed ones are reported, not failed.
+  # Reviewed exceptions (with a reason and an expiry date) live in security/trivyignore.yaml.
+  TRIVY_ARGS: --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --ignorefile security/trivyignore.yaml --exit-code 1 --timeout 60m
+
+jobs:
+  lint:
+    name: Everything is pinned
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tools/golden-lint
+
+  advisories:
+    name: Application advisories (GitHub Advisory Database)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: pip install --quiet packaging==26.4
+      - run: tools/golden-advisories.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  python:
+    name: hf download tool packages
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Scan tools/requirements-hf.txt
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src "$TRIVY_IMAGE" fs $TRIVY_ARGS tools/requirements-hf.txt
+
+  images:
+    name: Image ${{ matrix.key }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        key: [IMG_VLLM, IMG_VLLM_QWEN4, IMG_HELPER, IMG_GATEWAY, IMG_PROXY]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Free disk space for the large engine images
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost && df -h /
+      - name: Scan the pinned image
+        run: |
+          set -o pipefail
+          ref=$(grep "^${{ matrix.key }}=" golden.lock | cut -d= -f2)
+          echo "Scanning $ref"
+          mkdir -p out
+          T="docker run --rm -v $PWD:/src -w /src -v trivy-cache:/root/.cache $TRIVY_IMAGE"
+          # 1. Full report (fixed and unfixed), kept as an artifact for review.
+          $T image --image-src remote --scanners vuln --severity HIGH,CRITICAL --format json --output out/${{ matrix.key }}.json --timeout 60m "$ref"
+          # 2. The gate: fixable HIGH/CRITICAL not in the reviewed exceptions (same layers, served from the cache).
+          $T image --image-src remote $TRIVY_ARGS "$ref" | tee out/${{ matrix.key }}-fixable.txt
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scan-${{ matrix.key }}
+          path: out/
+
+  host:
+    name: Server packages on Ubuntu ${{ matrix.ubuntu }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ubuntu: "24.04"
+            base: ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
+          - ubuntu: "26.04"
+            base: ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build a stand-in server with the golden packages (the same apt sources and versions as steps 0-3)
+        run: |
+          cat > host.Dockerfile <<EOF
+          FROM ${{ matrix.base }}
+          COPY . /gf
+          RUN bash /gf/tools/golden-host-install.sh && rm -rf /gf
+          EOF
+          docker build -f host.Dockerfile -t gf-host:scan .
+      - name: Scan it
+        run: |
+          set -o pipefail
+          mkdir -p out
+          T="docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v $PWD:/src -w /src -v trivy-cache:/root/.cache $TRIVY_IMAGE"
+          $T image --image-src docker --scanners vuln --severity HIGH,CRITICAL --format json --output out/host-${{ matrix.ubuntu }}.json gf-host:scan
+          $T image --image-src docker $TRIVY_ARGS gf-host:scan | tee out/host-${{ matrix.ubuntu }}-fixable.txt
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scan-host-${{ matrix.ubuntu }}
+          path: out/
+
+  report:
+    name: Open an issue when the weekly check fails
+    needs: [lint, advisories, python, images, host]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "Golden config: new vulnerabilities found ($(date -u +%F))" \
+            --body "The weekly golden config check failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          Follow docs/golden-config.md: run tools/golden-refresh, review, and publish a new golden config."
+        env:
+          GH_TOKEN: ${{ github.token }}

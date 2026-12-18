@@ -1,10 +1,13 @@
 # Giga Frost proxy: stock Caddy plus two Apache-2.0 modules.
 #  - mholt/caddy-ratelimit        limits console sign-in attempts (the gateway has no attempt limit)
 #  - WeidiDeng/caddy-cloudflare-ip trusts CF-Connecting-IP only from Cloudflare's published ranges
-# Built from the newest caddy:builder at build time; tag it with the Caddy version it reports.
-FROM caddy:builder AS build
-RUN xcaddy build --with github.com/mholt/caddy-ratelimit --with github.com/WeidiDeng/caddy-cloudflare-ip
-FROM caddy:latest
+# Golden build: Caddy, its builder and both modules are pinned (same versions as the published 2.11.9 image).
+# Change these only as part of a golden config update (docs/golden-config.md), then update IMG_PROXY in golden.lock.
+FROM caddy:2.11.9-builder@sha256:409a9e515de42fb07fda78ac23b0c37f75d6a039858c399cad3de5c1c97eeeeb AS build
+RUN xcaddy build v2.11.9 \
+      --with github.com/mholt/caddy-ratelimit@v0.1.0 \
+      --with github.com/WeidiDeng/caddy-cloudflare-ip@v0.0.0-20231130002422-f53b62aa13cb
+FROM caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
 COPY --from=build /usr/bin/caddy /usr/bin/caddy
 COPY site/ /srv/gigafrost/
 LABEL org.opencontainers.image.title="Giga Frost proxy" \
