@@ -14,24 +14,21 @@ require_stage docker
 TLS_DIR=$GF_ETC/tls
 GW_PORT=${GF_GATEWAY_PORT:-8080}
 INVITE_PORT=${GF_INVITE_PORT:-8099}
-PROXY_IMAGE=${GF_PROXY_IMAGE:-ghcr.io/gigabrain-south-africa/giga-frost-proxy:latest}
+PROXY_IMAGE=${GF_PROXY_IMAGE:-$IMG_PROXY}   # golden.lock: pinned by digest
 # The VPN-only address: this server on the WireGuard network, or (own company VPN) its private address.
 vpn_address() { if [[ ${GF_VPN_MODE:-1} == 1 ]]; then echo "$WG_NET.1"; else ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p'; fi; }
 is_ip() { [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
 cert_covers() { if is_ip "$2"; then openssl x509 -in "$1" -noout -checkip "$2" | grep -q 'does match'; else openssl x509 -in "$1" -noout -checkhost "$2" | grep -q 'does match'; fi; }
 
-# The proxy image (Caddy + sign-in rate limit): published image, else an image file next to the tool or in /tmp.
+# The proxy image (Caddy + sign-in rate limit), pinned by digest: downloaded, else an image file next to the tool or
+# in /tmp that holds exactly the golden image. Never "whatever proxy image happens to be on the server".
 get_proxy_image() {
-  docker image inspect "$PROXY_IMAGE" >/dev/null 2>&1 && return 0
-  run docker pull -q "$PROXY_IMAGE" 2>&1 | sed 's/^/  /' && docker image inspect "$PROXY_IMAGE" >/dev/null 2>&1 && return 0
-  local img; img=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E 'giga-frost-proxy:[0-9]' | sort -V | tail -1 || true)
-  if [[ -n $img ]]; then warn "Could not download the newest proxy image; using $img already on this server."; PROXY_IMAGE=$img; return 0; fi
+  require_pinned GF_PROXY_IMAGE "$PROXY_IMAGE"
+  image_present "$PROXY_IMAGE" && return 0
+  run docker pull -q "$PROXY_IMAGE" 2>&1 | sed 's/^/  /'; image_present "$PROXY_IMAGE" && return 0
   local f; f=$(ls -1 "$GF_ROOT"/images/gf-proxy*.tar /tmp/gf-proxy*.tar 2>/dev/null | sort -V | tail -1 || true)
-  [[ -n $f ]] || die "The Giga Frost proxy image could not be downloaded ($PROXY_IMAGE). Allow outbound HTTPS to ghcr.io and pkg-containers.githubusercontent.com, or copy gf-proxy-<version>.tar from your Gigabrain contact to /tmp, then run: sudo ./gigafrost setup https"
-  run docker load -i "$f"
-  img=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E 'giga-frost-proxy:' | sort -V | tail -1 || true)
-  [[ -n $img ]] || die "The file $f does not contain the Giga Frost proxy image."
-  PROXY_IMAGE=$img
+  [[ -n $f ]] || die "The golden Giga Frost proxy image could not be downloaded ($PROXY_IMAGE). Allow outbound HTTPS to ghcr.io and pkg-containers.githubusercontent.com, or copy gf-proxy-<version>.tar for golden config $GOLDEN_ID from your Gigabrain contact to /tmp, then run: sudo ./gigafrost setup https"
+  load_pinned_tar "$f" "$PROXY_IMAGE"
 }
 
 # Render the tested Caddyfile (gateway/proxy/Caddyfile.example) for SITE, optionally bound to one address.
@@ -284,6 +281,7 @@ fi
 CA_ARG=${CURL_CA[*]:-}; export CA_ARG
 check "Port 443 is open in the firewall"                     bash -c "ufw status | grep -qE '^443/tcp +ALLOW'"
 check "HTTPS proxy is running and stable"                   bash -c "sleep 2; [ \"\$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' gigafrost-https)\" = 'running 0' ] && ss -tlnH 'sport = :443' | grep -q ."
+check "HTTPS proxy runs the golden image, pinned by digest"   bash -c "u=\$(docker inspect -f '{{.Config.Image}}' gigafrost-https) && [[ \$u == *@sha256:* ]] && grep -qF \"\${u##*@}\" '$GF_GOLDEN'"
 check "HTTPS proxy restarts after a reboot"                  bash -c "docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' gigafrost-https | grep -q unless-stopped"
 check "$URL answers over HTTPS (trusted certificate)"        bash -c "curl -fsS -m 15 \$CA_ARG --resolve \$RES \$URL/.well-known/gigafrost-check | grep -q gigafrost-ok"
 check "Port 80 (plain HTTP) is closed on this server"        bash -c "! ss -tlnH 'sport = :80' | grep -q ."

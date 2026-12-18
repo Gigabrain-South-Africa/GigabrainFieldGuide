@@ -172,10 +172,10 @@ The `vpn` step is always required: admins reach the server only over the VPN. St
 |------|----------|
 | `/etc/gigafrost/gigafrost.env` | Your answers and the admin password (root only). Keep it: it describes the deployment |
 | `/etc/gigafrost/tls/` | Certificates for the address (key root only) |
-| `/var/lib/gigafrost/versions.lock` | The exact versions installed on this server |
+| `/var/lib/gigafrost/versions.lock` | The exact versions installed on this server, and the golden config they came from |
 | `/var/log/gigafrost/` | A log of every step run, with every command |
 
-Every install uses the newest release available at the time you run it; `versions.lock` records what you got.
+Every install uses the **golden config**: the exact, security-checked version of each component in [`golden.lock`](golden.lock) (Docker, NVIDIA toolkit and driver, the engine, gateway and proxy images by digest, the model revisions, the `hf` tool by hash). `sudo ./gigafrost golden` compares the server with it; `versions.lock` records what was installed. How versions are checked and updated: [docs/golden-config.md](docs/golden-config.md).
 
 ### No internet on the server
 

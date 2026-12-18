@@ -7,8 +7,8 @@ GF_VENV=${GF_VENV:-/opt/gf/venv}
 GF_ENGINE_ENV=${GF_ENGINE_ENV:-$GF_ETC/engine.env}   # the engine's chosen settings; survives resets of gigafrost.env
 GF_NET=${GF_NET:-gf-backend}                          # private Docker network: the engine lives here, the gateway joins it
 GF_CONTAINER=${GF_CONTAINER:-gf-engine}               # the gateway reaches the engine as http://gf-engine:8000
-GF_VLLM_IMAGE=${GF_VLLM_IMAGE:-vllm/vllm-openai:latest}
-GF_SGLANG_IMAGE=${GF_SGLANG_IMAGE:-lmsysorg/sglang:latest}
+GF_VLLM_IMAGE=${GF_VLLM_IMAGE:-$IMG_VLLM}             # golden.lock: exact vLLM release, pinned by digest
+GF_SGLANG_IMAGE=${GF_SGLANG_IMAGE-}                   # not part of the golden config: only if set by hand, with a digest
 GF_MIN_BUSBW=${GF_MIN_BUSBW:-5}                       # GB/s: below this the two cards talk too slowly to be a useful pair
 
 # ---- the two supported models ------------------------------------------------
@@ -50,25 +50,23 @@ gpus_problem() {  # prints what is wrong with a card list, or returns 1 when it 
 gpu_device_arg() { printf '"device=%s"' "$1"; }   # for docker --gpus
 
 # ---- container image helpers --------------------------------------------------------
-# image_for ENGINE MODELKEY: the image tag to run. :latest, except Qwen4, whose support is only in the model-specific
-# tag that each engine project publishes (the newest build of that tag is pulled; no version is pinned).
+# image_for ENGINE MODELKEY: the image to run, always pinned by digest (golden.lock). Qwen4 support is only in the
+# model-specific vLLM build, which is pinned the same way. A hand-set image must name a digest too.
 image_for() {
+  local ref var
   case $1/${2-} in
-    vllm/qwen4)   echo "${GF_VLLM_QWEN4_IMAGE:-vllm/vllm-openai:qwen4}" ;;
-    sglang/qwen4) echo "${GF_SGLANG_QWEN4_IMAGE:-lmsysorg/sglang:qwen4}" ;;
-    vllm/*)       echo "$GF_VLLM_IMAGE" ;;
-    sglang/*)     echo "$GF_SGLANG_IMAGE" ;;
+    vllm/qwen4)   var=GF_VLLM_QWEN4_IMAGE; ref=${GF_VLLM_QWEN4_IMAGE:-$IMG_VLLM_QWEN4} ;;
+    vllm/*)       var=GF_VLLM_IMAGE;       ref=$GF_VLLM_IMAGE ;;
+    sglang/qwen4) var=GF_SGLANG_QWEN4_IMAGE; ref=${GF_SGLANG_QWEN4_IMAGE-} ;;
+    sglang/*)     var=GF_SGLANG_IMAGE;     ref=$GF_SGLANG_IMAGE ;;
     *) return 1 ;;
   esac
+  [[ -n $ref ]] || die "SGLang is not part of the golden config. Use vLLM, or set $var to an image pinned by digest (name:tag@sha256:...)."
+  require_pinned "$var" "$ref" >&2
+  echo "$ref"
 }
 image_digest() { docker image inspect --format '{{if .RepoDigests}}{{index .RepoDigests 0}}{{else}}{{.Id}}{{end}}' "$1" 2>/dev/null; }
-pull_image_if_missing() {  # pull_image_if_missing IMAGE "nice name"
-  if docker image inspect "$1" >/dev/null 2>&1; then info "$2 image is already on this server."
-  else
-    info "Downloading the $2 image. These images are large (about 10 GB): this can take up to ~10 minutes. Progress is shown below."
-    run docker pull "$1"
-  fi
-}
+pull_image_if_missing() { image_ensure "$@"; }   # pull_image_if_missing IMAGE "nice name": golden digest only
 
 # ---- model files ----------------------------------------------------------------------
 # model_problem KEY: prints what is wrong with the downloaded model and returns 0; returns 1 when the files are complete.

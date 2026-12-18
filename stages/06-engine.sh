@@ -76,9 +76,9 @@ if [[ ${GF_MODE:-run} == run ]]; then
     die "$en cannot serve $M_LABEL: $why Nothing was changed. Run: sudo ./gigafrost setup engine and choose another combination."
   fi
   if msg=$(model_problem "$GF_ENGINE_MODEL_KEY"); then forget_answer GF_ENGINE_MODEL_KEY; die "$msg"; fi
-  IMAGE=$(image_for "$GF_ENGINE_NAME" "$GF_ENGINE_MODEL_KEY")
+  # The image comes from the golden config (pinned by digest); it changes only when golden.lock is updated.
+  IMAGE=$(image_for "$GF_ENGINE_NAME" "$GF_ENGINE_MODEL_KEY") || exit 1
   pull_image_if_missing "$IMAGE" "$GF_ENGINE_NAME"
-  if confirm "Check for a newer $GF_ENGINE_NAME image now? (Skip to keep the one on this server.)" n; then run docker pull "$IMAGE"; fi
   DIGEST=$(image_digest "$IMAGE")
   record_version "engine-image-$GF_ENGINE_NAME" "$DIGEST"
 
@@ -153,6 +153,7 @@ head1 "Checking: engine"
 load_engine_env
 IMG=${GF_ENGINE_IMAGE-}; NM=${GF_ENGINE_MODEL_NAME-}
 check "Engine settings are saved ($GF_ENGINE_ENV)" bash -c "[ -n '$NM' ] && [ -n '$IMG' ]"
+check "The engine runs a golden image, pinned by digest" bash -c "u=\$(docker inspect -f '{{.Config.Image}}' $GF_CONTAINER) && [[ \$u == *@sha256:* ]] && grep -qF \"\${u##*@}\" '$GF_GOLDEN'"
 check "The private network $GF_NET exists and has no internet access" bash -c "[ \"\$(docker network inspect -f '{{.Internal}}' $GF_NET)\" = true ]"
 check "The engine container ($GF_CONTAINER) is running and set to restart by itself" bash -c "[ \"\$(docker inspect -f '{{.State.Running}} {{.HostConfig.RestartPolicy.Name}}' $GF_CONTAINER)\" = 'true unless-stopped' ]"
 check "The engine is attached to the private network only" bash -c "[ \"\$(docker inspect -f '{{range \$k,\$v := .NetworkSettings.Networks}}{{\$k}} {{end}}' $GF_CONTAINER)\" = '$GF_NET ' ]"

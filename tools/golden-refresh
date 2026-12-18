@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# golden-refresh: proposes the next golden config from the newest upstream releases.
+# Writes golden.lock.proposed and tools/requirements-hf.txt.proposed and shows what would change. It changes
+# nothing that servers use: a person reviews the proposal, then follows docs/golden-config.md (rename the
+# files, open a pull request, the "Golden config check" workflow scans it, merge when green).
+#   tools/golden-refresh            run on any Linux machine with curl, jq, python3 and gh (logged in)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source golden.lock
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+
+# digest REF(name:tag): the registry's digest for the tag (multi-arch index), without pulling the image.
+digest() {
+  local tag=${1##*:} repo=${1%:*} reg path tok
+  case $repo in
+    ghcr.io/*) reg=ghcr.io; path=${repo#ghcr.io/}; tok=$(curl -fsS "https://ghcr.io/token?scope=repository:$path:pull" | jq -r .token) ;;
+    *) reg=registry-1.docker.io; path=$repo; [[ $path == */* ]] || path=library/$path
+       tok=$(curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$path:pull" | jq -r .token) ;;
+  esac
+  curl -fsSI -H "Authorization: Bearer $tok" \
+    -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json' \
+    "https://$reg/v2/$path/manifests/$tag" | awk -F': ' 'tolower($1)=="docker-content-digest"{print $2}' | tr -d '\r'
+}
+pin() { local d; d=$(digest "$1"); [[ -n $d ]] || { echo "Could not resolve $1" >&2; exit 1; }; echo "$1@$d"; }
+# newest upstream version of PKG in an apt Packages index (URL, gz or plain)
+apt_newest() {
+  curl -fsS "$1" | { [[ $1 == *.gz ]] && gunzip || cat; } | awk -v P="$2" '/^Package:/{p=$2} /^Version:/{if(p==P){v=$2; sub(/^[0-9]+:/,"",v); sub(/-.*/,"",v); print v}}' | sort -V | tail -1
+}
+hf_sha() { curl -fsS -A golden-refresh "https://huggingface.co/api/models/$1" | jq -r .sha; }
+
+echo "Resolving the newest releases ..."
+D=https://download.docker.com/linux/ubuntu/dists/noble/stable/binary-amd64/Packages.gz
+N=https://nvidia.github.io/libnvidia-container/stable/deb/amd64/Packages
+docker_ce=$(apt_newest $D docker-ce); containerd=$(apt_newest $D containerd.io)
+buildx=$(apt_newest $D docker-buildx-plugin); compose=$(apt_newest $D docker-compose-plugin)
+ctk=$(apt_newest $N nvidia-container-toolkit)
+# Driver: newest -server-open branch offered by BOTH supported Ubuntu releases (-updates pocket).
+branches() { curl -fsS "http://archive.ubuntu.com/ubuntu/dists/$1-updates/restricted/binary-amd64/Packages.gz" | gunzip |
+  awk '/^Package:/{p=$2} /^Version:/{if(p ~ /^nvidia-driver-[0-9]+-server-open$/){split(p,a,"-"); v=$2; sub(/-.*/,"",v); print a[3], v}}' | sort -V; }
+branches noble > "$work/noble"; branches resolute > "$work/resolute"
+drv_branch=$(comm -12 <(cut -d' ' -f1 "$work/noble" | sort -u) <(cut -d' ' -f1 "$work/resolute" | sort -u) | sort -n | tail -1)
+drv=$(awk -v b="$drv_branch" '$1==b{print $2}' "$work/noble" | sort -V | tail -1)
+vllm_tag=$(gh api repos/vllm-project/vllm/releases/latest --jq .tag_name)
+caddy_ver=$(gh api repos/caddyserver/caddy/releases/latest --jq .tag_name); caddy_ver=${caddy_ver#v}
+hf_hub=$(curl -fsS https://pypi.org/pypi/huggingface_hub/json | jq -r .info.version)
+hf_xet=$(curl -fsS https://pypi.org/pypi/hf-xet/json | jq -r .info.version)
+
+cat > golden.lock.proposed < <(sed \
+  -e "s/^GOLDEN_ID=.*/GOLDEN_ID=$(date -u +%Y.%m.%d)-1/" \
+  -e "s/^GOLDEN_REVIEWED=.*/GOLDEN_REVIEWED=PENDING-REVIEW/" \
+  -e "s/^PIN_DOCKER_CE=[^ ]*/PIN_DOCKER_CE=$docker_ce/" -e "s/^PIN_CONTAINERD=[^ ]*/PIN_CONTAINERD=$containerd/" \
+  -e "s/^PIN_BUILDX=[^ ]*/PIN_BUILDX=$buildx/" -e "s/^PIN_COMPOSE=[^ ]*/PIN_COMPOSE=$compose/" \
+  -e "s/^PIN_NVIDIA_CTK=[^ ]*/PIN_NVIDIA_CTK=$ctk/" \
+  -e "s/^PIN_DRIVER_BRANCH=[^ ]*/PIN_DRIVER_BRANCH=$drv_branch/" -e "s/^PIN_DRIVER=[^ ]*/PIN_DRIVER=$drv/" \
+  -e "s#^IMG_VLLM=[^ ]*#IMG_VLLM=$(pin "vllm/vllm-openai:$vllm_tag")#" \
+  -e "s#^IMG_VLLM_QWEN4=[^ ]*#IMG_VLLM_QWEN4=$(pin "${IMG_VLLM_QWEN4%@*}")#" \
+  -e "s#^IMG_HELPER=[^ ]*#IMG_HELPER=$(pin "${IMG_HELPER%@*}")#" \
+  -e "s#^IMG_GATEWAY=[^ ]*#IMG_GATEWAY=$(pin "${IMG_GATEWAY%@*}")#" \
+  -e "s#^IMG_PROXY=[^ ]*#IMG_PROXY=$(pin "${IMG_PROXY%@*}")#" \
+  -e "s/^REV_27b=[^ ]*/REV_27b=$(hf_sha Qwen/Qwen3.8-27B-FP8)/" \
+  -e "s/^REV_qwen4=[^ ]*/REV_qwen4=$(hf_sha Qwen/Qwen4-35B-A3B-FP8)/" \
+  -e "s/^REV_small=[^ ]*/REV_small=$(hf_sha Qwen/Qwen3.5-0.8B)/" \
+  -e "s/^UPSTREAM_VLLM=[^ ]*/UPSTREAM_VLLM=${vllm_tag#v}/" \
+  -e "s/^PIN_HF_HUB=[^ ]*/PIN_HF_HUB=$hf_hub/" golden.lock)
+
+echo "Compiling the hf tool requirements with hashes ..."
+python3 -m venv "$work/v" && "$work/v/bin/pip" -q install uv
+printf 'huggingface_hub[hf_xet]==%s\nhf-xet==%s\n' "$hf_hub" "$hf_xet" > "$work/in.txt"
+{ sed -n '1,3p' tools/requirements-hf.txt
+  "$work/v/bin/uv" pip compile "$work/in.txt" --universal --python-version 3.12 --generate-hashes --no-header -q; } > tools/requirements-hf.txt.proposed
+
+echo; echo "Proposed changes (golden.lock -> golden.lock.proposed):"
+diff <(grep -E '^[A-Z]' golden.lock) <(grep -E '^[A-Z]' golden.lock.proposed) || true
+echo
+echo "Not changed automatically (they are Gigabrain builds; rebuild, publish, then update by hand):"
+echo "  - IMG_GATEWAY tag ${IMG_GATEWAY%@*}: newest Bifrost is $(gh api 'repos/maximhq/bifrost/releases?per_page=40' --jq '[.[]|select(.tag_name|startswith("transports/"))][0].tag_name'), golden is $UPSTREAM_BIFROST"
+echo "  - IMG_PROXY tag ${IMG_PROXY%@*}: newest Caddy is $caddy_ver, golden is $UPSTREAM_CADDY (gateway/proxy/Dockerfile + build.sh)"
+echo "  - IMG_VLLM_QWEN4: re-pinned to the newest build of its tag; check that vLLM $vllm_tag does not now support Qwen4 itself"
+echo
+echo "Next: docs/golden-config.md, 'Updating the golden config'."
